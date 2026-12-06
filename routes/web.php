@@ -1,7 +1,6 @@
 <?php
 
+use App\Livewire\Storefront;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+Route::get('/', Storefront::class)->name('home');

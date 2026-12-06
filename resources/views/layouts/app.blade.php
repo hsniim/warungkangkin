@@ -8,7 +8,11 @@
 </head>
 <body class="bg-base-200 text-base-content min-h-screen antialiased pb-24">
 
-    {{-- Top App Bar --}}
+    @php
+        $initialCartCount = array_sum(session('warungkangkin_cart', []));
+    @endphp
+
+    {{-- 1. Header Atas --}}
     <header class="sticky top-0 z-30 bg-primary text-primary-content shadow-sm">
         <div class="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
             <a href="{{ route('home') }}" wire:navigate class="flex items-center gap-2 font-bold text-lg tracking-tight">
@@ -21,24 +25,24 @@
         </div>
     </header>
 
-    {{-- Konten Utama (Centered Mobile-First Container) --}}
+    {{-- 2. Area Konten Halaman --}}
     <main class="max-w-2xl mx-auto px-4 pt-4">
         {{ $slot }}
     </main>
 
-    {{-- Toast Notifikasi Ringan via Alpine.js --}}
+    {{-- 3. Notifikasi Toast (Digerakkan oleh Alpine.js saat menerima event 'toast') --}}
     <div
         x-data="{
             show: false,
             message: '',
             type: 'success',
-            timeout: null,
+            timer: null,
             notify(detail) {
-                this.message = detail.message;
+                this.message = detail.message || '';
                 this.type = detail.type || 'success';
                 this.show = true;
-                clearTimeout(this.timeout);
-                this.timeout = setTimeout(() => { this.show = false }, 2600);
+                clearTimeout(this.timer);
+                this.timer = setTimeout(() => { this.show = false }, 2500);
             }
         }"
         x-on:toast.window="notify($event.detail)"
@@ -55,12 +59,13 @@
         </div>
     </div>
 
-    {{-- Komponen Laci Keranjang Belanja --}}
+    {{-- 4. Komponen Laci Keranjang (Akan dibuat di Langkah 5) --}}
     <livewire:cart-drawer />
 
-    {{-- Bottom Navigation Bar (Thumb-Friendly) --}}
+    {{-- 5. Navigasi Bawah (Thumb-Friendly) --}}
     <nav class="fixed bottom-0 inset-x-0 z-30 bg-base-100 border-t border-base-300 shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
         <div class="max-w-2xl mx-auto grid grid-cols-3 h-16">
+            {{-- Menu Katalog --}}
             <a
                 href="{{ route('home') }}"
                 wire:navigate
@@ -72,13 +77,13 @@
                 <span>Katalog</span>
             </a>
 
-            {{-- Tombol Buka Laci Keranjang dengan Badge Counter --}}
+            {{-- Menu Keranjang (Memicu event 'open-cart' & mendengarkan update jumlah item) --}}
             <button
                 type="button"
-                x-data="{ count: {{ count(session('warungkangkin_cart', [])) ? array_sum(session('warungkangkin_cart', [])) : 0 }} }"
+                x-data="{ count: {{ $initialCartCount }} }"
                 x-on:cart-updated.window="count = $event.detail.totalItems"
                 x-on:click="$dispatch('open-cart')"
-                class="relative flex flex-col items-center justify-center gap-0.5 text-xs font-medium text-base-content/70 hover:text-primary"
+                class="relative flex flex-col items-center justify-center gap-0.5 text-xs font-medium text-base-content/70 hover:text-primary cursor-pointer"
             >
                 <div class="relative">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -87,25 +92,26 @@
                     <span
                         x-show="count > 0"
                         x-text="count"
-                        style="{{ array_sum(session('warungkangkin_cart', [])) > 0 ? '' : 'display: none;' }}"
+                        style="{{ $initialCartCount > 0 ? '' : 'display: none;' }}"
                         class="badge badge-primary badge-xs absolute -top-1.5 -right-2.5 font-bold"
                     >
-                        {{ array_sum(session('warungkangkin_cart', [])) }}
+                        {{ $initialCartCount }}
                     </span>
                 </div>
                 <span>Keranjang</span>
             </button>
 
-            <a
-                href="#lacak-pesanan"
-                x-on:click.prevent="$dispatch('toast', { message: 'Halaman lacak pesanan siap dibangun di tahap checkout berikutnya!', type: 'success' })"
-                class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium text-base-content/70 hover:text-primary"
+            {{-- Menu Lacak Pesanan --}}
+            <button
+                type="button"
+                x-on:click="$dispatch('toast', { message: 'Halaman lacak pesanan akan dibangun setelah checkout selesai.', type: 'success' })"
+                class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium text-base-content/70 hover:text-primary cursor-pointer"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
                 <span>Pesanan</span>
-            </a>
+            </button>
         </div>
     </nav>
 

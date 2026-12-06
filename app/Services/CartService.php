@@ -6,10 +6,11 @@ use App\Models\ProductUnit;
 
 class CartService
 {
+      // Kunci penyimpanan array keranjang di Redis Session: [product_unit_id => qty]
       private const SESSION_KEY = 'warungkangkin_cart';
 
       /**
-       * Ambil struktur keranjang lengkap dengan kalkulasi harga & stok terbaru dari DB.
+       * Mengambil isi keranjang lengkap dengan harga & stok terbaru dari MariaDB.
        */
       public function getCart(): array
       {
@@ -23,6 +24,7 @@ class CartService
                   ];
             }
 
+            // Ambil data satuan & produk sekaligus (Eager Loading) agar tidak terjadi N+1 Query
             $units = ProductUnit::with('product')
                   ->whereIn('id', array_keys($rawCart))
                   ->get()
@@ -36,6 +38,7 @@ class CartService
             foreach ($rawCart as $unitId => $qty) {
                   $unit = $units->get($unitId);
 
+                  // Lewati jika produk dihapus atau dinonaktifkan admin
                   if (! $unit || ! $unit->product || ! $unit->product->is_active || $qty < 1) {
                         continue;
                   }
@@ -51,15 +54,12 @@ class CartService
                         'product_name' => $unit->product->name,
                         'unit_name' => $unit->unit_name,
                         'conversion_qty' => $unit->conversion_qty,
-                        'base_unit' => $unit->product->base_unit,
-                        'stock_qty' => $unit->product->stock_qty,
                         'price' => (float) $unit->price,
                         'qty' => $qty,
                         'subtotal' => $subtotal,
                   ];
             }
 
-            // Sinkronkan kembali jika ada item tidak aktif yang terhapus otomatis
             if ($cleanedCart !== $rawCart) {
                   session([self::SESSION_KEY => $cleanedCart]);
             }
@@ -72,7 +72,7 @@ class CartService
       }
 
       /**
-       * Tambah item ke keranjang dengan pengecekan akumulasi base_unit per produk.
+       * Menambah item ke keranjang dengan validasi gabungan stok lintas satuan.
        */
       public function add(int $unitId, int $qtyToAdd = 1): array
       {
@@ -83,13 +83,12 @@ class CartService
             }
 
             $cart = session(self::SESSION_KEY, []);
-            $newQtyForThisUnit = ($cart[$unitId] ?? 0) + $qtyToAdd;
-            $cart[$unitId] = $newQtyForThisUnit;
+            $cart[$unitId] = ($cart[$unitId] ?? 0) + $qtyToAdd;
 
             if (! $this->isProductStockSufficient($unit->product_id, $unit->product->stock_qty, $cart)) {
                   return [
                         'success' => false,
-                        'message' => "Stok {$unit->product->name} tidak mencukupi (Sisa: {$unit->product->formatted_stock}).",
+                        'message' => "Stok {$unit->product->name} tidak cukup (Sisa: {$unit->product->formatted_stock}).",
                   ];
             }
 
@@ -102,7 +101,7 @@ class CartService
       }
 
       /**
-       * Ubah jumlah spesifik satu unit di keranjang.
+       * Mengubah jumlah spesifik satu item di keranjang.
        */
       public function updateQty(int $unitId, int $newQty): array
       {
@@ -148,7 +147,8 @@ class CartService
       }
 
       /**
-       * Hitung gabungan pemakaian base_unit seluruh variasi satuan dari 1 produk.
+       * Menghitung total kebutuhan satuan terkecil (base_unit) dari semua variasi satuan produk yang sama.
+       * Contoh: 1 Dus (40 bks) + 5 Bungkus = 45 bungkus <= stok tersedia.
        */
       private function isProductStockSufficient(int $productId, int $availableStock, array $proposedCart): bool
       {
