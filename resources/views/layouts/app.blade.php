@@ -102,16 +102,16 @@
             </button>
 
             {{-- Menu Lacak Pesanan --}}
-            <button
-                type="button"
-                x-on:click="$dispatch('toast', { message: 'Halaman lacak pesanan akan dibangun setelah checkout selesai.', type: 'success' })"
-                class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium text-base-content/70 hover:text-primary cursor-pointer"
+            <a
+                href="{{ route('orders.index') }}"
+                wire:navigate
+                class="flex flex-col items-center justify-center gap-0.5 text-xs font-medium {{ request()->routeIs('orders.*') ? 'text-primary font-semibold' : 'text-base-content/70 hover:text-primary' }}"
             >
                 <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
                 <span>Pesanan</span>
-            </button>
+            </a>
         </div>
     </nav>
 

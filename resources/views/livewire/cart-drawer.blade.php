@@ -64,13 +64,14 @@
                             </span>
                         </div>
 
-                        <button
-                            type="button"
-                            x-on:click="$dispatch('toast', { message: 'Halaman Checkout (Transfer/QRIS/COD) akan kita buat di tahap berikutnya.', type: 'success' })"
+                        <a
+                            href="{{ route('checkout') }}"
+                            wire:navigate
+                            wire:click="$set('isOpen', false)"
                             class="btn btn-primary w-full rounded-xl font-bold"
                         >
                             Lanjut ke Pembayaran
-                        </button>
+                        </a>
                     </div>
                 @endif
             </div>
