@@ -1,12 +1,33 @@
 <?php
 
+use App\Livewire\Admin\OrderManager;
+use App\Livewire\Auth\Login;
 use App\Livewire\Checkout;
 use App\Livewire\OrderDetail;
 use App\Livewire\OrderHistory;
 use App\Livewire\Storefront;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
+// Halaman Pelanggan
 Route::get('/', Storefront::class)->name('home');
 Route::get('/checkout', Checkout::class)->name('checkout');
 Route::get('/pesanan', OrderHistory::class)->name('orders.index');
 Route::get('/pesanan/{order:order_code}', OrderDetail::class)->name('orders.show');
+
+// Autentikasi Admin
+Route::get('/login', Login::class)->name('login');
+Route::post('/logout', function (Request $request) {
+      Auth::logout();
+      $request->session()->invalidate();
+      $request->session()->regenerateToken();
+
+      return redirect()->route('home');
+})->name('logout');
+
+// Panel Pemilik Warung (Wajib Role Admin)
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
+      Route::get('/', fn() => redirect()->route('admin.orders'));
+      Route::get('/pesanan', OrderManager::class)->name('orders');
+});
