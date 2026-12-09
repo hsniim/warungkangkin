@@ -40,11 +40,14 @@ class Storefront extends Component
 
       public function render()
       {
-            $categories = Cache::remember('active_categories', 3600, function () {
-                  return Category::where('is_active', true)
-                        ->orderBy('sort_order')
-                        ->get();
-            });
+            $categories = collect(
+                  Cache::remember('active_categories', 3600, function () {
+                        return Category::where('is_active', true)
+                              ->orderBy('sort_order')
+                              ->get(['id', 'name', 'slug', 'icon'])
+                              ->toArray();
+                  })
+            )->map(fn(array $cat) => (object) $cat);
 
             $products = Product::with(['category', 'units'])
                   ->where('is_active', true)
