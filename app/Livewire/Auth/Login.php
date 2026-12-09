@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Livewire\Auth;
+
+use Illuminate\Support\Facades\Auth;
+use Livewire\Component;
+
+class Login extends Component
+{
+    public string $login_id = '';
+    public string $password = '';
+    public bool $remember = true;
+
+    public function mount(): void
+    {
+        if (Auth::check() && Auth::user()->isAdmin()) {
+            $this->redirectRoute('admin.orders', navigate: true);
+        }
+    }
+
+    public function authenticate(): void
+    {
+        $this->validate([
+            'login_id' => ['required', 'string'],
+            'password' => ['required', 'string'],
+        ], [
+            'login_id.required' => 'Masukkan nomor WhatsApp atau email admin.',
+            'password.required' => 'Password wajib diisi.',
+        ]);
+
+        $field = filter_var($this->login_id, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
+
+        if (! Auth::attempt([$field => trim($this->login_id), 'password' => $this->password], $this->remember)) {
+            $this->addError('login_id', 'Nomor WhatsApp/Email atau password salah.');
+            return;
+        }
+
+        if (! Auth::user()->isAdmin()) {
+            Auth::logout();
+            $this->addError('login_id', 'Akun ini tidak memiliki akses ke panel pemilik warung.');
+            return;
+        }
+
+        session()->regenerate();
+        $this->redirectRoute('admin.orders', navigate: true);
+    }
+
+    public function render()
+    {
+        return view('livewire.auth.login');
+    }
+}

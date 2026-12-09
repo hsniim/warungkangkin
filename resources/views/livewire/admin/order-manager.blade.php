@@ -1,0 +1,246 @@
+<div class="space-y-4">
+    {{-- Ringkasan Antrean Cepat --}}
+    <div class="grid grid-cols-3 gap-2.5">
+        <button
+            type="button"
+            wire:click="setFilter('waiting_verification')"
+            class="bg-base-100 p-3 rounded-2xl border text-left transition cursor-pointer {{ $statusFilter === 'waiting_verification' ? 'border-warning ring-1 ring-warning' : 'border-base-200' }}"
+        >
+            <p class="text-xs text-base-content/60">Cek Bukti Bayar</p>
+            <p class="text-xl font-extrabold text-warning mt-0.5">{{ $counts['waiting_verification'] }}</p>
+        </button>
+
+        <button
+            type="button"
+            wire:click="setFilter('confirmed')"
+            class="bg-base-100 p-3 rounded-2xl border text-left transition cursor-pointer {{ $statusFilter === 'confirmed' ? 'border-info ring-1 ring-info' : 'border-base-200' }}"
+        >
+            <p class="text-xs text-base-content/60">Perlu Dikemas</p>
+            <p class="text-xl font-extrabold text-info mt-0.5">{{ $counts['to_pack'] }}</p>
+        </button>
+
+        <button
+            type="button"
+            wire:click="setFilter('ready_for_pickup')"
+            class="bg-base-100 p-3 rounded-2xl border text-left transition cursor-pointer {{ $statusFilter === 'ready_for_pickup' ? 'border-success ring-1 ring-success' : 'border-base-200' }}"
+        >
+            <p class="text-xs text-base-content/60">Siap Diambil</p>
+            <p class="text-xl font-extrabold text-success mt-0.5">{{ $counts['ready'] }}</p>
+        </button>
+    </div>
+
+    {{-- Pencarian & Filter Tab --}}
+    <div class="space-y-2.5">
+        <input
+            type="search"
+            wire:model.live.debounce.300ms="search"
+            placeholder="Cari kode WK-..., nama pembeli, atau no WA..."
+            class="input input-bordered w-full bg-base-100 rounded-xl shadow-xs"
+        />
+
+        <div class="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+            @php
+                $tabs = [
+                    'active' => 'Semua Aktif',
+                    'waiting_verification' => 'Cek Bayar',
+                    'confirmed' => 'Diterima',
+                    'packing' => 'Dikemas',
+                    'ready_for_pickup' => 'Siap Diambil',
+                    'completed' => 'Selesai',
+                    'cancelled' => 'Dibatalkan',
+                ];
+            @endphp
+
+            @foreach ($tabs as $key => $label)
+                <button
+                    type="button"
+                    wire:click="setFilter('{{ $key }}')"
+                    class="btn btn-xs rounded-full shrink-0 {{ $statusFilter === $key ? 'btn-neutral' : 'bg-base-100 border-base-300' }}"
+                >
+                    {{ $label }}
+                </button>
+            @endforeach
+        </div>
+    </div>
+
+    {{-- Daftar Kartu Pesanan --}}
+    <div class="space-y-3">
+        @forelse ($orders as $order)
+            @php
+                $waCustomer = preg_replace('/^0/', '62', $order->customer_phone);
+                $waReadyMsg = urlencode("Halo Kak {$order->customer_name}, pesanan Anda di *Warung Kangkin* dengan kode *{$order->order_code}* sudah selesai dikemas dan *SIAP DIAMBIL* di warung. Terima kasih!");
+            @endphp
+
+            <div wire:key="admin-ord-{{ $order->id }}" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
+                {{-- Header Kartu --}}
+                <div class="flex items-start justify-between gap-2">
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-extrabold text-sm text-primary">{{ $order->order_code }}</span>
+                            <span class="badge badge-xs uppercase font-bold">{{ $order->payment_method }}</span>
+
+                            @if ($order->payment_status === 'paid')
+                                <span class="badge badge-xs badge-success font-semibold">Lunas</span>
+                            @elseif ($order->payment_status === 'waiting_verification')
+                                <span class="badge badge-xs badge-warning font-semibold">Cek Bukti Bayar</span>
+                            @elseif ($order->payment_status === 'unpaid')
+                                <span class="badge badge-xs badge-ghost">Belum Bayar</span>
+                            @endif
+                        </div>
+                        <p class="font-bold text-sm mt-1">{{ $order->customer_name }} · <span class="font-normal text-base-content/70">{{ $order->customer_phone }}</span></p>
+                        <p class="text-xs text-base-content/60">Ambil: <strong>{{ $order->pickup_time_slot }}</strong> · {{ $order->created_at->diffForHumans() }}</p>
+                    </div>
+
+                    <span class="badge badge-sm badge-outline font-semibold uppercase shrink-0">
+                        {{ str_replace('_', ' ', $order->order_status) }}
+                    </span>
+                </div>
+
+                {{-- Rincian Item --}}
+                <div class="bg-base-200/50 rounded-xl p-3 space-y-1.5 text-xs">
+                    @foreach ($order->items as $item)
+                        <div class="flex justify-between gap-2">
+                            <span><strong>{{ $item->qty }}x</strong> {{ $item->product_name_snapshot }} ({{ $item->unit_name_snapshot }})</span>
+                            <span class="font-semibold shrink-0">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</span>
+                        </div>
+                    @endforeach
+
+                    @if ($order->notes)
+                        <p class="pt-1.5 border-t border-base-300 text-warning-content font-medium">
+                            Catatan: {{ $order->notes }}
+                        </p>
+                    @endif
+
+                    <div class="pt-1.5 border-t border-base-300 flex justify-between font-bold text-sm">
+                        <span>Total</span>
+                        <span class="text-primary">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</span>
+                    </div>
+                </div>
+
+                {{-- Tombol Aksi Pemilik Warung --}}
+                @if (! in_array($order->order_status, ['completed', 'cancelled'], true))
+                    <div class="flex flex-wrap items-center gap-2 pt-1">
+                        {{-- Cek Bukti Transfer/QRIS --}}
+                        @if ($order->payment_proof_path)
+                            <button
+                                type="button"
+                                wire:click="inspectProof({{ $order->id }})"
+                                class="btn btn-xs btn-warning font-bold rounded-lg"
+                            >
+                                🖼️ Lihat Bukti Bayar
+                            </button>
+                        @elseif (in_array($order->payment_method, ['transfer', 'qris'], true) && $order->payment_status !== 'paid')
+                            <button
+                                type="button"
+                                wire:click="verifyPayment({{ $order->id }})"
+                                wire:confirm="Tandai pesanan ini sudah dibayar lunas?"
+                                class="btn btn-xs btn-outline btn-success rounded-lg"
+                            >
+                                ✓ Tandai Lunas
+                            </button>
+                        @endif
+
+                        {{-- Progres Status Pengemasan --}}
+                        @if (in_array($order->order_status, ['pending', 'confirmed'], true))
+                            <button
+                                type="button"
+                                wire:click="updateOrderStatus({{ $order->id }}, 'packing')"
+                                class="btn btn-xs btn-info text-info-content rounded-lg font-semibold"
+                            >
+                                📦 Mulai Kemas
+                            </button>
+                        @endif
+
+                        @if (in_array($order->order_status, ['confirmed', 'packing'], true))
+                            <button
+                                type="button"
+                                wire:click="updateOrderStatus({{ $order->id }}, 'ready_for_pickup')"
+                                class="btn btn-xs btn-primary rounded-lg font-semibold"
+                            >
+                                ✅ Siap Diambil
+                            </button>
+                        @endif
+
+                        @if ($order->order_status === 'ready_for_pickup')
+                            <a
+                                href="https://wa.me/{{ $waCustomer }}?text={{ $waReadyMsg }}"
+                                target="_blank"
+                                rel="noopener"
+                                class="btn btn-xs btn-outline btn-success rounded-lg font-semibold"
+                            >
+                                💬 Kabari WA Pembeli
+                            </a>
+
+                            <button
+                                type="button"
+                                wire:click="updateOrderStatus({{ $order->id }}, 'completed')"
+                                class="btn btn-xs btn-success text-success-content rounded-lg font-bold"
+                            >
+                                🎉 Selesai Diambil
+                            </button>
+                        @endif
+
+                        {{-- Batalkan Pesanan --}}
+                        <button
+                            type="button"
+                            wire:click="cancelOrder({{ $order->id }})"
+                            wire:confirm="Yakin batalkan pesanan {{ $order->order_code }}? Stok barang akan dikembalikan otomatis."
+                            class="btn btn-xs btn-ghost text-error ml-auto"
+                        >
+                            Batalkan
+                        </button>
+                    </div>
+                @endif
+            </div>
+        @empty
+            <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs">
+                <p class="text-3xl mb-2">📭</p>
+                <p class="font-semibold text-sm">Tidak ada pesanan pada filter ini</p>
+            </div>
+        @endforelse
+    </div>
+
+    {{-- Modal Pratinjau Bukti Pembayaran --}}
+    @if ($inspectingOrder)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div class="bg-base-100 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
+                <div class="px-4 py-3 border-b border-base-200 flex items-center justify-between">
+                    <h3 class="font-bold text-sm">Bukti Bayar · {{ $inspectingOrder->order_code }}</h3>
+                    <button type="button" wire:click="closeProof" class="btn btn-xs btn-circle btn-ghost">✕</button>
+                </div>
+
+                <div class="p-4 space-y-3">
+                    <div class="flex justify-between text-xs bg-base-200/70 p-2.5 rounded-xl">
+                        <span>Total Tagihan:</span>
+                        <strong class="text-primary text-sm">Rp {{ number_format($inspectingOrder->total_amount, 0, ',', '.') }}</strong>
+                    </div>
+
+                    @if ($inspectingOrder->payment_proof_path)
+                        <img
+                            src="{{ asset('storage/' . $inspectingOrder->payment_proof_path) }}"
+                            alt="Bukti Pembayaran"
+                            class="w-full max-h-80 object-contain rounded-xl border border-base-300 bg-base-200"
+                        >
+                    @endif
+
+                    <div class="flex gap-2 pt-1">
+                        <button
+                            type="button"
+                            wire:click="verifyPayment({{ $inspectingOrder->id }})"
+                            class="btn btn-success btn-sm flex-1 text-success-content font-bold rounded-xl"
+                        >
+                            ✓ Terima & Tandai Lunas
+                        </button>
+                        <button
+                            type="button"
+                            wire:click="closeProof"
+                            class="btn btn-ghost btn-sm rounded-xl"
+                        >
+                            Tutup
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    @endif
+</div>
