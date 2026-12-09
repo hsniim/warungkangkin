@@ -1,6 +1,8 @@
 <?php
 
 use App\Livewire\Admin\OrderManager;
+use App\Livewire\Admin\PaymentSettings;
+use App\Livewire\Admin\ProductManager;
 use App\Livewire\Auth\Login;
 use App\Livewire\Checkout;
 use App\Livewire\OrderDetail;
@@ -30,4 +32,6 @@ Route::post('/logout', function (Request $request) {
 Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
       Route::get('/', fn() => redirect()->route('admin.orders'));
       Route::get('/pesanan', OrderManager::class)->name('orders');
+      Route::get('/produk', ProductManager::class)->name('products');
+      Route::get('/pembayaran', PaymentSettings::class)->name('payments');
 });

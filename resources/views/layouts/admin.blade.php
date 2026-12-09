@@ -40,23 +40,22 @@
                     📦 Pesanan Masuk
                 </a>
 
-                <button
-                    type="button"
-                    x-on:click="$dispatch('toast', { message: 'Halaman Kelola Produk & Stok akan dibangun di Bagian 2.', type: 'success' })"
-                    class="btn btn-sm rounded-xl btn-ghost text-base-content/70"
+                <a
+                    href="{{ route('admin.products') }}"
+                    wire:navigate
+                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.products') ? 'btn-primary' : 'btn-ghost' }}"
                 >
                     🏷️ Produk & Stok
-                </button>
+                </a>
 
-                <button
-                    type="button"
-                    x-on:click="$dispatch('toast', { message: 'Halaman Upload QRIS & Rekening akan dibangun di Bagian 2.', type: 'success' })"
-                    class="btn btn-sm rounded-xl btn-ghost text-base-content/70"
+                <a
+                    href="{{ route('admin.payments') }}"
+                    wire:navigate
+                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.payments') ? 'btn-primary' : 'btn-ghost' }}"
                 >
                     💳 QRIS & Bank
-                </button>
+                </a>
             </div>
-        </div>
     </header>
 
     {{-- Konten Utama Admin --}}
