@@ -9,19 +9,22 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class Order extends Model
 {
     protected $fillable = [
-        'order_code',
-        'user_id',
-        'customer_name',
-        'customer_phone',
-        'pickup_time_slot',
-        'total_amount',
-        'payment_method',
-        'payment_status',
-        'payment_proof_path',
-        'order_status',
-        'notes',
-        'expires_at',
+        'category_id',
+        'name',
+        'slug',
+        'description',
+        'image_path',
+        'base_unit',
+        'stock_qty',
+        'sold_count',
+        'min_stock_alert',
+        'is_active',
     ];
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class)->latest();
+    }
 
     protected function casts(): array
     {

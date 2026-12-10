@@ -17,9 +17,15 @@ class Product extends Model
         'image_path',
         'base_unit',
         'stock_qty',
+        'sold_count',
         'min_stock_alert',
         'is_active',
     ];
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class)->latest();
+    }
 
     protected function casts(): array
     {
