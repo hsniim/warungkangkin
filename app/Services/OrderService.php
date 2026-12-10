@@ -15,36 +15,33 @@ class OrderService
             private CartService $cartService
       ) {}
 
-      /**
-       * Memproses keranjang menjadi pesanan pickup dengan penguncian stok (Pessimistic Locking).
-       */
-      public function createPickupOrder(array $data): Order
+      public function createPickupOrder(array $data, string $mode = 'cart'): Order
       {
-            $cart = $this->cartService->getCart();
+            $isExpress = $mode === 'express';
+            $cart = $isExpress
+                  ? $this->cartService->getExpressCart()
+                  : $this->cartService->getCart();
 
             if (empty($cart['items'])) {
-                  throw new RuntimeException('Keranjang belanja masih kosong.');
+                  throw new RuntimeException('Daftar belanja masih kosong.');
             }
 
-            // Hitung total kebutuhan base_unit per produk (antisipasi 1 produk dibeli dalam 2 satuan berbeda)
             $neededPerProduct = [];
             foreach ($cart['items'] as $item) {
                   $pid = $item['product_id'];
                   $neededPerProduct[$pid] = ($neededPerProduct[$pid] ?? 0) + ($item['conversion_qty'] * $item['qty']);
             }
 
-            // Urutkan ID produk secara ascending sebelum lockForUpdate untuk mencegah database deadlock
             $productIds = array_keys($neededPerProduct);
             sort($productIds);
 
-            return DB::transaction(function () use ($data, $cart, $neededPerProduct, $productIds) {
+            return DB::transaction(function () use ($data, $cart, $neededPerProduct, $productIds, $isExpress) {
                   $lockedProducts = Product::whereIn('id', $productIds)
                         ->orderBy('id')
                         ->lockForUpdate()
                         ->get()
                         ->keyBy('id');
 
-                  // Validasi ketersediaan stok terkini setelah baris dikunci
                   foreach ($neededPerProduct as $productId => $totalBaseNeeded) {
                         $product = $lockedProducts->get($productId);
 
@@ -54,12 +51,11 @@ class OrderService
 
                         if ($product->stock_qty < $totalBaseNeeded) {
                               throw new RuntimeException(
-                                    "Stok {$product->name} baru saja berkurang (Sisa: {$product->formatted_stock}). Silakan sesuaikan keranjang."
+                                    "Stok {$product->name} baru saja berkurang (Sisa: {$product->formatted_stock}). Silakan sesuaikan jumlah."
                               );
                         }
                   }
 
-                  // Potong stok fisik di MariaDB
                   foreach ($neededPerProduct as $productId => $totalBaseNeeded) {
                         $lockedProducts->get($productId)->decrement('stock_qty', $totalBaseNeeded);
                   }
@@ -67,7 +63,6 @@ class OrderService
                   $isCod = $data['payment_method'] === 'cod';
                   $normalizedPhone = $this->normalizePhone($data['customer_phone']);
 
-                  // Buat header pesanan
                   $order = Order::create([
                         'order_code' => $this->generateOrderCode(),
                         'user_id' => Auth::id(),
@@ -82,7 +77,6 @@ class OrderService
                         'expires_at' => $isCod ? null : now()->addMinutes(30),
                   ]);
 
-                  // Simpan snapshot item pesanan
                   foreach ($cart['items'] as $item) {
                         $order->items()->create([
                               'product_id' => $item['product_id'],
@@ -94,13 +88,18 @@ class OrderService
                               'unit_price' => $item['price'],
                               'subtotal' => $item['subtotal'],
                         ]);
+
+                        // Tambah angka terjual pada produk
+                        Product::where('id', $item['product_id'])->increment('sold_count', $item['qty']);
                   }
 
-                  // Simpan nomor WA terakhir di session agar pelanggan mudah melacak pesanannya
                   session(['last_customer_phone' => $normalizedPhone]);
 
-                  // Kosongkan keranjang di Redis
-                  $this->cartService->clear();
+                  if ($isExpress) {
+                        $this->cartService->clearExpress();
+                  } else {
+                        $this->cartService->clear();
+                  }
 
                   return $order;
             });
