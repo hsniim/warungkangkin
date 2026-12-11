@@ -22,14 +22,11 @@ class Product extends Model
         'is_active',
     ];
 
-    public function reviews(): HasMany
-    {
-        return $this->hasMany(Review::class)->latest();
-    }
-
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+        ];
     }
 
     public function category(): BelongsTo
@@ -45,6 +42,11 @@ class Product extends Model
     public function defaultUnit(): HasOne
     {
         return $this->hasOne(ProductUnit::class)->where('is_default', true);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class)->latest();
     }
 
     public function hasStockFor(ProductUnit $unit, int $qty = 1): bool
