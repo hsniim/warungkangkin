@@ -4,6 +4,7 @@ namespace App\Livewire\Admin;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\StoreSetting;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -18,6 +19,22 @@ class OrderManager extends Component
     public function setFilter(string $filter): void
     {
         $this->statusFilter = $filter;
+    }
+
+    public function toggleStoreOpen(): void
+    {
+        $setting = StoreSetting::first();
+
+        if ($setting) {
+            $setting->update(['is_open' => ! $setting->is_open]);
+            StoreSetting::clearCache();
+
+            $msg = $setting->is_open
+                ? 'Status warung diubah ke BUKA.'
+                : 'Status warung diubah ke TUTUP SEMENTARA.';
+
+            $this->dispatch('toast', message: $msg, type: 'success');
+        }
     }
 
     public function inspectProof(int $orderId): void
@@ -65,7 +82,6 @@ class OrderManager extends Component
 
         $updates = ['order_status' => $nextStatus];
 
-        // Jika pesanan COD selesai diambil, otomatis tandai pembayaran lunas
         if ($nextStatus === 'completed' && $order->payment_method === 'cod') {
             $updates['payment_status'] = 'paid';
         }
@@ -83,11 +99,13 @@ class OrderManager extends Component
                 return;
             }
 
-            // Kembalikan stok ke masing-masing produk sesuai satuan snapshot saat transaksi
             foreach ($order->items as $item) {
                 if ($item->product_id) {
                     $restoreQty = $item->conversion_qty_snapshot * $item->qty;
                     Product::where('id', $item->product_id)->increment('stock_qty', $restoreQty);
+                    Product::where('id', $item->product_id)
+                        ->where('sold_count', '>=', $item->qty)
+                        ->decrement('sold_count', $item->qty);
                 }
             }
 
@@ -142,6 +160,7 @@ class OrderManager extends Component
             'orders' => $orders,
             'counts' => $counts,
             'inspectingOrder' => $inspectingOrder,
+            'storeSetting' => StoreSetting::current(),
         ]);
     }
 }

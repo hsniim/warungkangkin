@@ -1,4 +1,27 @@
-<div class="space-y-4">
+<div @if (! $inspectingOrderId) wire:poll.10s @endif class="space-y-4">
+    {{-- Bar Status Operasional Warung (1-Klik Buka / Tutup Sementara) --}}
+    <div class="bg-base-100 p-3.5 rounded-2xl shadow-xs border border-base-200 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <span class="w-2.5 h-2.5 rounded-full shrink-0 {{ $storeSetting->is_open ? 'bg-success animate-pulse' : 'bg-error' }}"></span>
+            <div class="min-w-0">
+                <p class="font-bold text-xs truncate">
+                    {{ $storeSetting->is_open ? 'Warung BUKA' : 'Warung TUTUP SEMENTARA' }}
+                </p>
+                <p class="text-[11px] text-base-content/60">
+                    Jam operasional: {{ $storeSetting->open_time }} - {{ $storeSetting->close_time }} WIB · Auto-refresh 10 dtk
+                </p>
+            </div>
+        </div>
+
+        <button
+            type="button"
+            wire:click="toggleStoreOpen"
+            class="btn btn-xs rounded-xl font-bold shrink-0 {{ $storeSetting->is_open ? 'btn-outline btn-error' : 'btn-success text-success-content' }}"
+        >
+            {{ $storeSetting->is_open ? 'Tutup Sementara' : 'Buka Warung' }}
+        </button>
+    </div>
+
     {{-- Ringkasan Antrean Cepat --}}
     <div class="grid grid-cols-3 gap-2.5">
         <button
@@ -68,11 +91,10 @@
         @forelse ($orders as $order)
             @php
                 $waCustomer = preg_replace('/^0/', '62', $order->customer_phone);
-                $waReadyMsg = urlencode("Halo Kak {$order->customer_name}, pesanan Anda di *Warung Kangkin* dengan kode *{$order->order_code}* sudah selesai dikemas dan *SIAP DIAMBIL* di warung. Terima kasih!");
+                $waReadyMsg = urlencode("Halo Kak {$order->customer_name}, pesanan Anda di *{$storeSetting->store_name}* dengan kode *{$order->order_code}* sudah selesai dikemas dan *SIAP DIAMBIL* di warung. Terima kasih!");
             @endphp
 
             <div wire:key="admin-ord-{{ $order->id }}" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
-                {{-- Header Kartu --}}
                 <div class="flex items-start justify-between gap-2">
                     <div>
                         <div class="flex items-center gap-2 flex-wrap">
@@ -96,7 +118,6 @@
                     </span>
                 </div>
 
-                {{-- Rincian Item --}}
                 <div class="bg-base-200/50 rounded-xl p-3 space-y-1.5 text-xs">
                     @foreach ($order->items as $item)
                         <div class="flex justify-between gap-2">
@@ -117,10 +138,8 @@
                     </div>
                 </div>
 
-                {{-- Tombol Aksi Pemilik Warung --}}
                 @if (! in_array($order->order_status, ['completed', 'cancelled'], true))
                     <div class="flex flex-wrap items-center gap-2 pt-1">
-                        {{-- Cek Bukti Transfer/QRIS --}}
                         @if ($order->payment_proof_path)
                             <button
                                 type="button"
@@ -140,7 +159,6 @@
                             </button>
                         @endif
 
-                        {{-- Progres Status Pengemasan --}}
                         @if (in_array($order->order_status, ['pending', 'confirmed'], true))
                             <button
                                 type="button"
@@ -180,7 +198,6 @@
                             </button>
                         @endif
 
-                        {{-- Batalkan Pesanan --}}
                         <button
                             type="button"
                             wire:click="cancelOrder({{ $order->id }})"
