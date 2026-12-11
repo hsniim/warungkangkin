@@ -30,8 +30,8 @@ class ProductManager extends Component
     public string $name = '';
     public string $description = '';
     public string $base_unit = 'pcs';
-    public int $stock_qty = 0;
-    public int $min_stock_alert = 5;
+    public int|string $stock_qty = 0;
+    public int|string $min_stock_alert = 5;
     public bool $is_active = true;
     public $photo = null;
     public ?string $existingImagePath = null;
@@ -42,7 +42,7 @@ class ProductManager extends Component
     // State Modal Restok Cepat
     public ?int $restockProductId = null;
     public ?int $restockUnitId = null;
-    public int $restockQty = 1;
+    public int|string $restockQty = 1;
 
     // State Modal Tambah Kategori Cepat
     public bool $showCategoryModal = false;
@@ -142,12 +142,14 @@ class ProductManager extends Component
             'category_id.required' => 'Pilih kategori produk.',
             'name.required' => 'Nama produk wajib diisi.',
             'base_unit.required' => 'Satuan dasar stok wajib diisi.',
+            'stock_qty.required' => 'Total stok gudang wajib diisi.',
+            'min_stock_alert.required' => 'Batas peringatan stok wajib diisi.',
             'units.*.unit_name.required' => 'Nama satuan jual wajib diisi.',
+            'units.*.conversion_qty.required' => 'Isi konversi wajib diisi.',
             'units.*.conversion_qty.min' => 'Isi konversi minimal 1.',
             'units.*.price.required' => 'Harga jual wajib diisi.',
         ]);
 
-        // Pastikan tepat ada 1 satuan default
         if (! collect($this->units)->contains('is_default', true)) {
             $this->units[0]['is_default'] = true;
         }
@@ -173,8 +175,8 @@ class ProductManager extends Component
                     'description' => trim($this->description) !== '' ? trim($this->description) : null,
                     'image_path' => $imagePath,
                     'base_unit' => strtolower(trim($this->base_unit)),
-                    'stock_qty' => $this->stock_qty,
-                    'min_stock_alert' => $this->min_stock_alert,
+                    'stock_qty' => (int) $this->stock_qty,
+                    'min_stock_alert' => (int) $this->min_stock_alert,
                     'is_active' => $this->is_active,
                 ]
             );
@@ -239,16 +241,20 @@ class ProductManager extends Component
             'restockProductId' => ['required', 'exists:products,id'],
             'restockUnitId' => ['required', 'exists:product_units,id'],
             'restockQty' => ['required', 'integer', 'min:1'],
+        ], [
+            'restockQty.required' => 'Jumlah masuk wajib diisi.',
+            'restockQty.min' => 'Jumlah masuk minimal 1.',
         ]);
 
         $product = Product::findOrFail($this->restockProductId);
         $unit = ProductUnit::where('product_id', $product->id)->findOrFail($this->restockUnitId);
 
-        $addedBaseStock = $unit->conversion_qty * $this->restockQty;
+        $qty = (int) $this->restockQty;
+        $addedBaseStock = $unit->conversion_qty * $qty;
         $product->increment('stock_qty', $addedBaseStock);
 
         $this->restockProductId = null;
-        $this->dispatch('toast', message: "Stok {$product->name} bertambah (+{$this->restockQty} {$unit->unit_name}).", type: 'success');
+        $this->dispatch('toast', message: "Stok {$product->name} bertambah (+{$qty} {$unit->unit_name}).", type: 'success');
     }
 
     // --- Fitur Tambah Kategori Cepat ---
@@ -272,7 +278,6 @@ class ProductManager extends Component
             'is_active' => true,
         ]);
 
-        // Hapus cache Redis agar kategori baru langsung muncul di halaman depan
         Cache::forget('active_categories');
 
         $this->category_id = $category->id;
