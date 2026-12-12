@@ -49,6 +49,22 @@ class Product extends Model
         return $this->hasMany(Review::class)->latest();
     }
 
+    public function stockLogs(): HasMany
+    {
+        return $this->hasMany(StockLog::class)->latest();
+    }
+
+    public function recordStockLog(string $type, int $qtyChange, ?string $reference = null, ?string $notes = null): void
+    {
+        $this->stockLogs()->create([
+            'type' => $type,
+            'qty_change' => $qtyChange,
+            'stock_after' => max(0, (int) $this->stock_qty),
+            'reference' => $reference,
+            'notes' => $notes,
+        ]);
+    }
+
     public function hasStockFor(ProductUnit $unit, int $qty = 1): bool
     {
         return $this->stock_qty >= ($unit->conversion_qty * $qty);
