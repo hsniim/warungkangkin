@@ -13,66 +13,64 @@ class PaymentSettings extends Component
 {
     use WithFileUploads;
 
-    // Upload QRIS
-    public $qrisImage;
+    // QRIS
     public string $qrisHolder = 'Warung Kangkin';
+    public bool $qrisActive = true;
+    public $qrisImage = null;
 
-    // Tambah Rekening Bank
+    // Tambah Rekening Baru
     public string $bankName = '';
     public string $accountNumber = '';
     public string $accountHolder = 'Warung Kangkin';
 
+    // Edit Rekening yang Sudah Ada
+    public ?int $editingBankId = null;
+    public string $editBankName = '';
+    public string $editAccountNumber = '';
+    public string $editAccountHolder = '';
+
     public function mount(): void
     {
         $qris = PaymentAccount::where('type', 'qris')->first();
-        if ($qris && $qris->account_holder) {
+        if ($qris) {
             $this->qrisHolder = $qris->account_holder;
+            $this->qrisActive = (bool) $qris->is_active;
         }
     }
 
     public function saveQris(): void
     {
         $this->validate([
-            'qrisImage' => ['required', 'image', 'max:3072'],
             'qrisHolder' => ['required', 'string', 'max:100'],
-        ], [
-            'qrisImage.required' => 'Pilih file gambar QRIS terlebih dahulu.',
-            'qrisImage.image' => 'File QRIS harus berupa gambar.',
+            'qrisImage' => ['nullable', 'image', 'max:3072'],
         ]);
 
-        $qris = PaymentAccount::firstOrCreate(
-            ['type' => 'qris'],
-            [
-                'provider_name' => 'QRIS Warung Kangkin',
-                'account_holder' => $this->qrisHolder,
-                'is_active' => true,
-            ]
-        );
+        $qris = PaymentAccount::firstOrNew(['type' => 'qris']);
+        $qris->provider_name = 'QRIS';
+        $qris->account_holder = trim($this->qrisHolder);
+        $qris->is_active = $this->qrisActive;
 
-        if ($qris->qr_image_path) {
-            Storage::disk('public')->delete($qris->qr_image_path);
+        if ($this->qrisImage) {
+            if ($qris->qr_image_path) {
+                Storage::disk('public')->delete($qris->qr_image_path);
+            }
+            $qris->qr_image_path = $this->qrisImage->store('payment-qris', 'public');
         }
 
-        $path = $this->qrisImage->store('qris', 'public');
+        $qris->save();
+        $this->qrisImage = null;
 
-        $qris->update([
-            'account_holder' => trim($this->qrisHolder),
-            'qr_image_path' => $path,
-            'is_active' => true,
-        ]);
-
-        $this->reset('qrisImage');
-        $this->dispatch('toast', message: 'Gambar QRIS Warung Kangkin berhasil diperbarui.', type: 'success');
+        $this->dispatch('toast', message: 'Pengaturan QRIS berhasil disimpan.', type: 'success');
     }
 
     public function addBankAccount(): void
     {
         $this->validate([
-            'bankName' => ['required', 'string', 'max:60'],
-            'accountNumber' => ['required', 'string', 'max:50'],
+            'bankName' => ['required', 'string', 'max:50'],
+            'accountNumber' => ['required', 'string', 'max:40'],
             'accountHolder' => ['required', 'string', 'max:100'],
         ], [
-            'bankName.required' => 'Nama bank wajib diisi (misal: BCA / BRI).',
+            'bankName.required' => 'Nama bank wajib diisi.',
             'accountNumber.required' => 'Nomor rekening wajib diisi.',
         ]);
 
@@ -88,11 +86,54 @@ class PaymentSettings extends Component
         $this->dispatch('toast', message: 'Rekening bank berhasil ditambahkan.', type: 'success');
     }
 
+    public function startEditBank(int $id): void
+    {
+        $bank = PaymentAccount::where('type', 'transfer')->findOrFail($id);
+        $this->editingBankId = $bank->id;
+        $this->editBankName = $bank->provider_name;
+        $this->editAccountNumber = $bank->account_number;
+        $this->editAccountHolder = $bank->account_holder;
+    }
+
+    public function cancelEditBank(): void
+    {
+        $this->reset(['editingBankId', 'editBankName', 'editAccountNumber', 'editAccountHolder']);
+    }
+
+    public function updateBankAccount(): void
+    {
+        $this->validate([
+            'editBankName' => ['required', 'string', 'max:50'],
+            'editAccountNumber' => ['required', 'string', 'max:40'],
+            'editAccountHolder' => ['required', 'string', 'max:100'],
+        ]);
+
+        $bank = PaymentAccount::where('type', 'transfer')->findOrFail($this->editingBankId);
+        $bank->update([
+            'provider_name' => strtoupper(trim($this->editBankName)),
+            'account_number' => trim($this->editAccountNumber),
+            'account_holder' => trim($this->editAccountHolder),
+        ]);
+
+        $this->cancelEditBank();
+        $this->dispatch('toast', message: 'Data rekening bank berhasil diperbarui.', type: 'success');
+    }
+
     public function toggleAccount(int $id): void
     {
-        $account = PaymentAccount::findOrFail($id);
-        $account->update(['is_active' => ! $account->is_active]);
+        $acc = PaymentAccount::findOrFail($id);
+        $acc->update(['is_active' => ! $acc->is_active]);
+
         $this->dispatch('toast', message: 'Status rekening diperbarui.', type: 'success');
+    }
+
+    public function deleteBankAccount(int $id): void
+    {
+        PaymentAccount::where('type', 'transfer')->findOrFail($id)->delete();
+        if ($this->editingBankId === $id) {
+            $this->cancelEditBank();
+        }
+        $this->dispatch('toast', message: 'Rekening bank dihapus.', type: 'success');
     }
 
     public function render()

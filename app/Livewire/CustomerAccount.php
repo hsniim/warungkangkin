@@ -3,6 +3,8 @@
 namespace App\Livewire;
 
 use App\Models\Order;
+use App\Models\User;
+use App\Services\OrderService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Component;
@@ -10,6 +12,7 @@ use Livewire\Component;
 class CustomerAccount extends Component
 {
       public string $name = '';
+      public string $phone = '';
       public string $email = '';
 
       public string $current_password = '';
@@ -31,25 +34,52 @@ class CustomerAccount extends Component
             }
 
             $this->name = $user->name;
+            $this->phone = $user->phone ?? '';
             $this->email = $user->email ?? '';
       }
 
-      public function updateProfile(): void
+      public function updateProfile(OrderService $orderService): void
       {
             $user = Auth::user();
 
             $this->validate([
                   'name' => ['required', 'string', 'min:2', 'max:100'],
+                  'phone' => ['required', 'string', 'min:10', 'max:16'],
                   'email' => ['nullable', 'email', 'max:150', 'unique:users,email,' . $user->id],
             ], [
                   'name.required' => 'Nama lengkap wajib diisi.',
+                  'phone.required' => 'Nomor WhatsApp wajib diisi.',
                   'email.email' => 'Format alamat email tidak valid.',
                   'email.unique' => 'Email ini sudah digunakan akun lain.',
             ]);
 
+            $normalizedPhone = $orderService->normalizePhone($this->phone);
+            if (! preg_match('/^08[0-9]{8,12}$/', $normalizedPhone)) {
+                  $this->addError('phone', 'Gunakan nomor WhatsApp Indonesia yang valid (08... atau +628...).');
+                  return;
+            }
+
+            $phoneExists = User::where('phone', $normalizedPhone)
+                  ->where('id', '!=', $user->id)
+                  ->exists();
+
+            if ($phoneExists) {
+                  $this->addError('phone', 'Nomor WhatsApp ini sudah terdaftar pada akun lain.');
+                  return;
+            }
+
             $user->name = trim($this->name);
+            $user->phone = $normalizedPhone;
             $user->email = trim($this->email) !== '' ? strtolower(trim($this->email)) : null;
             $user->save();
+
+            // Tautkan pesanan yang menggunakan nomor WA baru jika ada
+            Order::where('customer_phone', $normalizedPhone)
+                  ->whereNull('user_id')
+                  ->update(['user_id' => $user->id]);
+
+            session(['last_customer_phone' => $normalizedPhone]);
+            $this->phone = $normalizedPhone;
 
             $this->dispatch('toast', message: 'Profil akun berhasil diperbarui.', type: 'success');
       }

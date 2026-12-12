@@ -3,6 +3,7 @@
 use App\Livewire\Admin\OrderManager;
 use App\Livewire\Admin\PaymentSettings;
 use App\Livewire\Admin\ProductManager;
+use App\Livewire\Admin\SalesReport;
 use App\Livewire\Admin\StoreSettings;
 use App\Livewire\Auth\CustomerLogin;
 use App\Livewire\Auth\Login;
@@ -44,6 +45,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
       Route::get('/', fn() => redirect()->route('admin.orders'));
       Route::get('/pesanan', OrderManager::class)->name('orders');
       Route::get('/produk', ProductManager::class)->name('products');
+      Route::get('/laporan', SalesReport::class)->name('reports');
       Route::get('/pembayaran', PaymentSettings::class)->name('payments');
       Route::get('/pengaturan', StoreSettings::class)->name('settings');
 });

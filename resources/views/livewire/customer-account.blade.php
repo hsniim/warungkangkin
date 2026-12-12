@@ -6,7 +6,7 @@
             </a>
             <div>
                 <h1 class="font-bold text-lg leading-tight">Akun Saya</h1>
-                <p class="text-xs text-base-content/60">Kelola profil & riwayat belanja Warung Kangkin</p>
+                <p class="text-xs text-base-content/60">Edit data diri, nomor WA, email, & password</p>
             </div>
         </div>
 
@@ -33,9 +33,9 @@
         </a>
     </div>
 
-    {{-- Edit Profil --}}
+    {{-- Edit Profil Lengkap --}}
     <form wire:submit="updateProfile" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
-        <h2 class="font-bold text-sm">1. Data Diri</h2>
+        <h2 class="font-bold text-sm">1. Data Diri & Kontak</h2>
 
         <div>
             <label class="block text-xs font-semibold mb-1">Nama Lengkap *</label>
@@ -44,8 +44,9 @@
         </div>
 
         <div>
-            <label class="block text-xs font-semibold mb-1">Nomor WhatsApp (ID Akun)</label>
-            <input type="text" value="{{ $user->phone }}" disabled class="input input-bordered input-sm w-full rounded-xl bg-base-200/70" />
+            <label class="block text-xs font-semibold mb-1">Nomor WhatsApp Aktif *</label>
+            <input type="tel" wire:model="phone" class="input input-bordered input-sm w-full rounded-xl" />
+            @error('phone') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
         </div>
 
         <div>
@@ -55,7 +56,7 @@
         </div>
 
         <button type="submit" wire:loading.attr="disabled" class="btn btn-primary btn-sm w-full rounded-xl font-bold">
-            Simpan Profil
+            Simpan Perubahan Profil
         </button>
     </form>
 

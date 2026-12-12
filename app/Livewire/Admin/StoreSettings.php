@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\StoreSetting;
+use App\Services\OrderService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Livewire\Attributes\Layout;
@@ -20,6 +21,11 @@ class StoreSettings extends Component
     public string $whatsapp_number = '';
     public string $address = '';
     public string $maps_url = '';
+
+    // Form Profil Akun Admin
+    public string $admin_name = '';
+    public string $admin_phone = '';
+    public string $admin_email = '';
 
     // Form Ganti Password Admin
     public string $current_password = '';
@@ -39,6 +45,13 @@ class StoreSettings extends Component
         $this->whatsapp_number = $setting->whatsapp_number;
         $this->address = $setting->address ?? '';
         $this->maps_url = $setting->maps_url ?? '';
+
+        $admin = Auth::user();
+        if ($admin) {
+            $this->admin_name = $admin->name;
+            $this->admin_phone = $admin->phone ?? '';
+            $this->admin_email = $admin->email ?? '';
+        }
     }
 
     public function save(): void
@@ -68,6 +81,45 @@ class StoreSettings extends Component
         }
 
         $this->dispatch('toast', message: 'Pengaturan Warung Kangkin berhasil disimpan.', type: 'success');
+    }
+
+    public function updateAdminProfile(OrderService $orderService): void
+    {
+        $admin = Auth::user();
+
+        $this->validate([
+            'admin_name' => ['required', 'string', 'min:2', 'max:100'],
+            'admin_phone' => ['required', 'string', 'min:10', 'max:16'],
+            'admin_email' => ['nullable', 'email', 'max:150', 'unique:users,email,' . $admin->id],
+        ], [
+            'admin_name.required' => 'Nama admin wajib diisi.',
+            'admin_phone.required' => 'Nomor WhatsApp admin wajib diisi.',
+            'admin_email.email' => 'Format email tidak valid.',
+            'admin_email.unique' => 'Email ini sudah digunakan akun lain.',
+        ]);
+
+        $normalizedPhone = $orderService->normalizePhone($this->admin_phone);
+        if (! preg_match('/^08[0-9]{8,12}$/', $normalizedPhone)) {
+            $this->addError('admin_phone', 'Gunakan nomor WhatsApp Indonesia yang valid (08... atau +628...).');
+            return;
+        }
+
+        $phoneTaken = \App\Models\User::where('phone', $normalizedPhone)
+            ->where('id', '!=', $admin->id)
+            ->exists();
+
+        if ($phoneTaken) {
+            $this->addError('admin_phone', 'Nomor WhatsApp ini sudah terdaftar pada akun lain.');
+            return;
+        }
+
+        $admin->name = trim($this->admin_name);
+        $admin->phone = $normalizedPhone;
+        $admin->email = trim($this->admin_email) !== '' ? strtolower(trim($this->admin_email)) : null;
+        $admin->save();
+
+        $this->admin_phone = $normalizedPhone;
+        $this->dispatch('toast', message: 'Profil akun admin berhasil diperbarui.', type: 'success');
     }
 
     public function updatePassword(): void
