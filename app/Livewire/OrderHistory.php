@@ -4,35 +4,59 @@ namespace App\Livewire;
 
 use App\Models\Order;
 use App\Services\OrderService;
+use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
 
 class OrderHistory extends Component
 {
-      public string $query = '';
+      public string $phone = '';
 
       public function mount(): void
       {
-            $this->query = session('last_customer_phone', '');
+            if (Auth::check() && Auth::user()->phone) {
+                  $this->phone = Auth::user()->phone;
+            } else {
+                  $this->phone = session('last_customer_phone', '');
+            }
+      }
+
+      public function searchOrders(OrderService $orderService): void
+      {
+            if (trim($this->phone) !== '') {
+                  $this->phone = $orderService->normalizePhone($this->phone);
+                  session(['last_customer_phone' => $this->phone]);
+            }
       }
 
       public function render(OrderService $orderService)
       {
+            $user = Auth::user();
+            $normalizedPhone = trim($this->phone) !== '' ? $orderService->normalizePhone($this->phone) : '';
+
             $orders = collect();
-            $cleanInput = trim($this->query);
 
-            if ($cleanInput !== '') {
-                  $normalizedPhone = $orderService->normalizePhone($cleanInput);
-
-                  $orders = Order::withCount('items')
-                        ->where('order_code', strtoupper($cleanInput))
-                        ->orWhere('customer_phone', $normalizedPhone)
+            if ($user && ! $user->isAdmin() && $normalizedPhone === ($user->phone ?? '')) {
+                  $orders = Order::with('items')
+                        ->where(function ($q) use ($user) {
+                              $q->where('user_id', $user->id);
+                              if ($user->phone) {
+                                    $q->orWhere('customer_phone', $user->phone);
+                              }
+                        })
                         ->latest()
-                        ->limit(15)
+                        ->limit(30)
+                        ->get();
+            } elseif ($normalizedPhone !== '') {
+                  $orders = Order::with('items')
+                        ->where('customer_phone', $normalizedPhone)
+                        ->latest()
+                        ->limit(30)
                         ->get();
             }
 
             return view('livewire.order-history', [
                   'orders' => $orders,
+                  'normalizedPhone' => $normalizedPhone,
             ]);
       }
 }

@@ -113,6 +113,25 @@
             </label>
         </div>
 
+        {{-- Info Akun Pembeli (Opsional) --}}
+        @auth
+            <div class="bg-primary/10 border border-primary/25 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-xs">
+                <span>👤 Masuk sebagai <strong>{{ auth()->user()->name }}</strong> (Data terisi otomatis)</span>
+                <a href="{{ route('customer.account') }}" wire:navigate class="link link-primary font-semibold shrink-0">Akun</a>
+            </div>
+        @else
+            <div class="bg-base-100 border border-base-200 px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-2 text-xs">
+                <span class="text-base-content/75">Pelanggan tetap? Masuk agar nama & WA terisi otomatis.</span>
+                <a
+                    href="{{ route('customer.login', ['redirect' => 'checkout']) }}"
+                    wire:navigate
+                    class="btn btn-xs btn-outline btn-primary rounded-lg shrink-0 font-bold"
+                >
+                    Masuk / Daftar
+                </a>
+            </div>
+        @endauth
+
         {{-- 3. Ringkasan Belanja --}}
         <div class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-2.5">
             <h2 class="font-bold text-sm text-base-content/80">3. Ringkasan Belanja ({{ $cart['total_items'] }} item)</h2>

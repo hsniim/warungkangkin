@@ -1,50 +1,71 @@
-<div class="space-y-4">
-    <div>
-        <h1 class="font-bold text-lg">Lacak Pesanan</h1>
-        <p class="text-xs text-base-content/60">Masukkan nomor WhatsApp atau kode pesanan (contoh: WK-...)</p>
+<div class="space-y-4 pb-6">
+    <div class="flex items-center justify-between gap-2">
+        <div>
+            <h1 class="font-bold text-lg">Riwayat Pesanan</h1>
+            <p class="text-xs text-base-content/60">Pantau status pesanan & nota belanja Anda</p>
+        </div>
+
+        @auth
+            <a href="{{ route('customer.account') }}" wire:navigate class="btn btn-xs bg-base-100 border-base-300 rounded-xl font-semibold">
+                👤 {{ auth()->user()->name }}
+            </a>
+        @else
+            <a href="{{ route('customer.login', ['redirect' => 'orders']) }}" wire:navigate class="btn btn-xs btn-outline btn-primary rounded-xl font-bold">
+                Masuk Akun
+            </a>
+        @endauth
     </div>
 
-    <input
-        type="text"
-        wire:model.live.debounce.300ms="query"
-        placeholder="Ketik nomor WhatsApp atau kode WK-..."
-        class="input input-bordered w-full bg-base-100 rounded-xl shadow-xs"
-    />
+    {{-- Pencarian Nomor WA --}}
+    <form wire:submit="searchOrders" class="bg-base-100 p-3.5 rounded-2xl shadow-xs border border-base-200 flex gap-2">
+        <input
+            type="tel"
+            wire:model="phone"
+            placeholder="Masukkan nomor WhatsApp (0812...)"
+            class="input input-bordered input-sm flex-1 rounded-xl"
+        />
+        <button type="submit" class="btn btn-primary btn-sm rounded-xl font-bold">
+            Cari Nota
+        </button>
+    </form>
 
-    @if (trim($query) === '')
-        <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs">
-            <p class="text-3xl mb-2">🧾</p>
-            <p class="font-semibold text-sm">Belum ada pencarian</p>
-            <p class="text-xs text-base-content/60 mt-1">Ketik nomor WhatsApp yang kamu pakai saat memesan.</p>
-        </div>
-    @elseif ($orders->isEmpty())
-        <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs">
-            <p class="text-3xl mb-2">🔎</p>
-            <p class="font-semibold text-sm">Pesanan tidak ditemukan</p>
-            <p class="text-xs text-base-content/60 mt-1">Pastikan nomor WhatsApp atau kode nota sudah sesuai.</p>
-        </div>
-    @else
-        <div class="space-y-2.5">
-            @foreach ($orders as $order)
-                <a
-                    href="{{ route('orders.show', ['order' => $order->order_code]) }}"
-                    wire:key="ord-{{ $order->id }}"
-                    wire:navigate
-                    class="block bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 hover:border-primary transition"
-                >
-                    <div class="flex items-center justify-between">
-                        <span class="font-bold text-sm text-primary">{{ $order->order_code }}</span>
-                        <span class="badge badge-sm badge-ghost uppercase font-semibold">{{ $order->order_status }}</span>
-                    </div>
-                    <p class="text-xs text-base-content/60 mt-1">
-                        {{ $order->created_at->format('d M Y, H:i') }} · {{ $order->items_count }} macam barang
+    {{-- Daftar Pesanan --}}
+    <div class="space-y-2.5">
+        @forelse ($orders as $order)
+            <a
+                href="{{ route('orders.show', $order->order_code) }}"
+                wire:navigate
+                wire:key="hist-{{ $order->id }}"
+                class="block bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 hover:border-primary/40 transition space-y-2"
+            >
+                <div class="flex items-center justify-between gap-2">
+                    <span class="font-extrabold text-sm text-primary">{{ $order->order_code }}</span>
+                    <span class="badge badge-xs badge-outline uppercase font-semibold">
+                        {{ str_replace('_', ' ', $order->order_status) }}
+                    </span>
+                </div>
+
+                <p class="text-xs text-base-content/70">
+                    {{ $order->items->count() }} jenis barang · Ambil: <strong>{{ $order->pickup_time_slot }}</strong>
+                </p>
+
+                <div class="pt-1.5 border-t border-base-200 flex items-center justify-between text-xs">
+                    <span class="text-base-content/50">{{ $order->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
+                    <span class="font-extrabold text-sm">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</span>
+                </div>
+            </a>
+        @empty
+            <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs space-y-2">
+                <p class="text-3xl">🧾</p>
+                <p class="font-semibold text-sm">
+                    {{ $normalizedPhone !== '' ? 'Belum ada pesanan untuk nomor ini' : 'Masukkan nomor WhatsApp untuk melihat nota' }}
+                </p>
+                @guest
+                    <p class="text-xs text-base-content/60">
+                        Atau <a href="{{ route('customer.login', ['redirect' => 'orders']) }}" wire:navigate class="text-primary font-bold underline">masuk ke akun</a> agar nota tersimpan otomatis.
                     </p>
-                    <div class="flex items-center justify-between mt-2 pt-2 border-t border-base-200">
-                        <span class="text-xs uppercase font-medium text-base-content/70">{{ $order->payment_method }}</span>
-                        <span class="font-extrabold text-sm">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</span>
-                    </div>
-                </a>
-            @endforeach
-        </div>
-    @endif
+                @endguest
+            </div>
+        @endforelse
+    </div>
 </div>
