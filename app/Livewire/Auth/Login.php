@@ -3,6 +3,8 @@
 namespace App\Livewire\Auth;
 
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Livewire\Component;
 
 class Login extends Component
@@ -28,9 +30,18 @@ class Login extends Component
             'password.required' => 'Password wajib diisi.',
         ]);
 
+        $throttleKey = Str::lower(trim($this->login_id)) . '|' . request()->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+            $this->addError('login_id', "Terlalu banyak percobaan login gagal. Coba lagi dalam {$seconds} detik.");
+            return;
+        }
+
         $field = filter_var($this->login_id, FILTER_VALIDATE_EMAIL) ? 'email' : 'phone';
 
         if (! Auth::attempt([$field => trim($this->login_id), 'password' => $this->password], $this->remember)) {
+            RateLimiter::hit($throttleKey, 60);
             $this->addError('login_id', 'Nomor WhatsApp/Email atau password salah.');
             return;
         }
@@ -41,6 +52,7 @@ class Login extends Component
             return;
         }
 
+        RateLimiter::clear($throttleKey);
         session()->regenerate();
         $this->redirectRoute('admin.orders', navigate: true);
     }

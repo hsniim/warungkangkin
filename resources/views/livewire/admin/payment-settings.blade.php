@@ -19,7 +19,24 @@
             </div>
         @endif
 
-        <form wire:submit="saveQris" class="space-y-2.5">
+        <form
+            wire:submit="saveQris"
+            x-data="{
+                compressing: false,
+                async handleQrisFile(event) {
+                    const rawFile = event.target.files[0];
+                    if (!rawFile) return;
+                    this.compressing = true;
+                    const compressed = await window.warungCompressImage(rawFile, 1200, 0.85);
+                    $wire.upload('qrisImage', compressed, () => {
+                        this.compressing = false;
+                    }, () => {
+                        this.compressing = false;
+                    });
+                }
+            }"
+            class="space-y-2.5"
+        >
             <div>
                 <label class="label py-0.5 text-xs font-semibold">Nama Merchant / Pemilik QRIS</label>
                 <input type="text" wire:model="qrisHolder" class="input input-bordered input-sm w-full rounded-xl" />
@@ -29,11 +46,12 @@
                 <label class="label py-0.5 text-xs font-semibold">
                     {{ $qrisAccount?->qr_image_path ? 'Ganti Gambar QRIS' : 'Upload Gambar QRIS' }}
                 </label>
-                <input type="file" wire:model="qrisImage" accept="image/*" class="file-input file-input-bordered file-input-sm w-full rounded-xl" />
+                <input type="file" x-on:change="handleQrisFile($event)" accept="image/*" class="file-input file-input-bordered file-input-sm w-full rounded-xl" />
+                <p x-show="compressing" style="display: none;" class="text-xs text-info mt-1">Mengoptimalkan gambar QRIS...</p>
                 @error('qrisImage') <p class="text-error text-xs mt-1">{{ $message }}</p> @enderror
             </div>
 
-            <button type="submit" wire:loading.attr="disabled" class="btn btn-primary btn-sm w-full rounded-xl font-bold">
+            <button type="submit" wire:loading.attr="disabled" x-bind:disabled="compressing" class="btn btn-primary btn-sm w-full rounded-xl font-bold">
                 Simpan QRIS
             </button>
         </form>

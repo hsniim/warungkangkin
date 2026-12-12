@@ -1,11 +1,12 @@
 <div class="space-y-4">
     <div>
         <h1 class="font-bold text-lg">Pengaturan Warung</h1>
-        <p class="text-xs text-base-content/60">Atur jam operasional, WhatsApp, alamat, dan titik Google Maps</p>
+        <p class="text-xs text-base-content/60">Atur jam operasional, batas COD, WhatsApp, alamat, dan keamanan akun</p>
     </div>
 
     <form wire:submit="save" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3.5">
-        {{-- Saklar Buka/Tutup --}}
+        <h2 class="font-bold text-sm">1. Operasional & Batas Transaksi</h2>
+
         <label class="flex items-center justify-between p-3 rounded-xl bg-base-200/60 cursor-pointer">
             <div>
                 <p class="font-bold text-sm">Status Operasional Warung</p>
@@ -39,6 +40,15 @@
         @error('close_time') <p class="text-error text-xs">{{ $message }}</p> @enderror
 
         <div>
+            <label class="label py-0.5 text-xs font-semibold">Batas Maksimal Bayar di Tempat / COD (Rp) *</label>
+            <input type="number" wire:model="max_cod_amount" min="0" step="10000" class="input input-bordered input-sm w-full rounded-xl" />
+            <p class="text-[11px] text-base-content/60 mt-1">
+                Belanja di atas nominal ini otomatis diarahkan ke QRIS / Transfer Bank (isi 0 jika tanpa batas).
+            </p>
+            @error('max_cod_amount') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+        </div>
+
+        <div>
             <label class="label py-0.5 text-xs font-semibold">Nomor WhatsApp Admin (Konfirmasi) *</label>
             <input type="tel" wire:model="whatsapp_number" placeholder="081234567890" class="input input-bordered input-sm w-full rounded-xl" />
             @error('whatsapp_number') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
@@ -57,7 +67,38 @@
         </div>
 
         <button type="submit" wire:loading.attr="disabled" class="btn btn-primary btn-sm w-full rounded-xl font-bold">
-            Simpan Pengaturan
+            Simpan Pengaturan Warung
+        </button>
+    </form>
+
+    {{-- 2. Ganti Password Akun Admin --}}
+    <form wire:submit="updatePassword" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
+        <div>
+            <h2 class="font-bold text-sm">2. Keamanan Akun Admin (Ganti Password)</h2>
+            <p class="text-xs text-base-content/60">Ubah password bawaan secara berkala demi keamanan data warung</p>
+        </div>
+
+        <div>
+            <label class="label py-0.5 text-xs font-semibold">Password Lama *</label>
+            <input type="password" wire:model="current_password" class="input input-bordered input-sm w-full rounded-xl" />
+            @error('current_password') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+                <label class="label py-0.5 text-xs font-semibold">Password Baru *</label>
+                <input type="password" wire:model="new_password" placeholder="Minimal 6 karakter" class="input input-bordered input-sm w-full rounded-xl" />
+                @error('new_password') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+            </div>
+
+            <div>
+                <label class="label py-0.5 text-xs font-semibold">Ulangi Password Baru *</label>
+                <input type="password" wire:model="new_password_confirmation" class="input input-bordered input-sm w-full rounded-xl" />
+            </div>
+        </div>
+
+        <button type="submit" wire:loading.attr="disabled" class="btn btn-outline btn-neutral btn-sm w-full rounded-xl font-bold">
+            Perbarui Password Admin
         </button>
     </form>
 </div>
