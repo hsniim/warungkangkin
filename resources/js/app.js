@@ -1,5 +1,3 @@
-import './bootstrap';
-
 // 1. Kompresi gambar otomatis di browser sebelum diunggah ke server
 window.warungCompressImage = function (file, maxDimension = 1280, quality = 0.78) {
     return new Promise((resolve) => {
