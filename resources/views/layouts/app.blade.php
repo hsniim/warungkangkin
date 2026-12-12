@@ -11,6 +11,11 @@
 </head>
 <body class="bg-base-200 text-base-content min-h-screen antialiased pb-24">
 
+    {{-- Peringatan Otomatis Saat Sinyal / Internet Putus --}}
+    <div wire:offline class="bg-error text-error-content text-xs font-bold text-center py-2 px-4 sticky top-0 z-50 shadow-md">
+        📡 Koneksi internet terputus. Menunggu sinyal kembali sebelum melanjutkan transaksi...
+    </div>
+    
     @php
         $initialCartCount = array_sum(session('warungkangkin_cart', []));
     @endphp
