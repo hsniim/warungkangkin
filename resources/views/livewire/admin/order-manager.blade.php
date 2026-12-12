@@ -22,11 +22,15 @@
         </button>
     </div>
 
-    {{-- Ringkasan Tutup Kasir Harian (Pesanan Selesai Hari Ini) --}}
-    <div class="bg-base-100 p-3.5 rounded-2xl shadow-xs border border-base-200 space-y-2">
+{{-- Ringkasan Tutup Kasir Harian (Klik untuk Laporan Lengkap) --}}
+    <a
+        href="{{ route('admin.reports') }}"
+        wire:navigate
+        class="block bg-base-100 p-3.5 rounded-2xl shadow-xs border border-base-200 hover:border-primary/50 transition space-y-2"
+    >
         <div class="flex items-center justify-between">
             <p class="text-xs font-bold text-base-content/80">💰 Rekap Selesai Hari Ini ({{ $nowWib->format('d M Y') }})</p>
-            <span class="badge badge-xs badge-ghost font-semibold">{{ $dailySummary['count'] }} transaksi</span>
+            <span class="text-[11px] font-bold text-primary">Laporan Lengkap ({!! $dailySummary['count'] !!} nota) →</span>
         </div>
 
         <div class="grid grid-cols-3 gap-2 text-xs">
@@ -43,7 +47,7 @@
                 <p class="font-extrabold text-primary mt-0.5">Rp {{ number_format($dailySummary['total'], 0, ',', '.') }}</p>
             </div>
         </div>
-    </div>
+    </a>
 
     {{-- Ringkasan Antrean Cepat --}}
     <div class="grid grid-cols-3 gap-2.5">
@@ -292,11 +296,21 @@
                     </div>
 
                     @if ($inspectingOrder->payment_proof_path)
-                        <img
-                            src="{{ asset('storage/' . $inspectingOrder->payment_proof_path) }}"
-                            alt="Bukti Pembayaran"
-                            class="w-full max-h-80 object-contain rounded-xl border border-base-300 bg-base-200"
-                        >
+                        @php $proofUrl = '/storage/' . ltrim($inspectingOrder->payment_proof_path, '/'); @endphp
+                        <div class="space-y-1.5">
+                            <img
+                                src="{{ $proofUrl }}"
+                                alt="Bukti Pembayaran"
+                                class="w-full max-h-80 object-contain rounded-xl border border-base-300 bg-base-200"
+                            >
+                            <div class="text-right">
+                                <a href="{{ $proofUrl }}" target="_blank" rel="noopener" class="text-[11px] text-primary font-semibold link link-hover">
+                                    Buka ukuran penuh di tab baru ↗
+                                </a>
+                            </div>
+                        </div>
+                    @else
+                        <p class="text-xs text-error text-center py-4">File gambar bukti pembayaran tidak ditemukan.</p>
                     @endif
 
                     <div class="flex gap-2 pt-1">
