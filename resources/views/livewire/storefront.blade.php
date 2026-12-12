@@ -1,5 +1,12 @@
 <div class="space-y-4">
-    {{-- Kotak Pencarian Real-time (Debounce 300ms agar hemat query) --}}
+    {{-- Banner Status Operasional Warung (Jika sedang tutup / di luar jam 05:00-21:00) --}}
+    @if (! empty($slotInfo['status_banner']))
+        <div class="alert alert-warning py-2.5 px-3.5 rounded-2xl text-xs font-medium shadow-xs">
+            <span>🕒 {{ $slotInfo['status_banner'] }}</span>
+        </div>
+    @endif
+
+    {{-- Kotak Pencarian --}}
     <div class="relative">
         <input
             type="search"
@@ -12,7 +19,7 @@
         </svg>
     </div>
 
-    {{-- Tab Filter Kategori (Bisa digeser horizontal) --}}
+    {{-- Tab Filter Kategori --}}
     <div class="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         <button
             type="button"
@@ -35,7 +42,7 @@
         @endforeach
     </div>
 
-    {{-- Daftar Produk (2 Kolom di Mobile) --}}
+    {{-- Grid Katalog Produk (Klik Kartu -> Halaman Detail Produk) --}}
     @if ($products->isEmpty())
         <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs">
             <p class="text-3xl mb-2">🔍</p>
@@ -47,34 +54,17 @@
             @foreach ($products as $product)
                 @php
                     $defaultUnit = $product->units->firstWhere('is_default', true) ?? $product->units->first();
-                    $unitsPayload = $product->units->map(fn ($u) => [
-                        'id' => $u->id,
-                        'name' => $u->unit_name,
-                        'price' => (float) $u->price,
-                        'conv' => $u->conversion_qty,
-                    ])->values();
+                    $unitSummary = $product->units->pluck('unit_name')->implode(' · ');
                 @endphp
 
-                <div
+                <a
+                    href="{{ route('products.show', ['product' => $product->slug]) }}"
                     wire:key="prod-{{ $product->id }}"
-                    x-data="{
-                        units: {{ Js::from($unitsPayload) }},
-                        selectedId: {{ $defaultUnit?->id ?? 0 }},
-                        baseStock: {{ $product->stock_qty }},
-                        get current() {
-                            return this.units.find(u => u.id === this.selectedId) || this.units[0];
-                        },
-                        get availableUnitStock() {
-                            return this.current ? Math.floor(this.baseStock / this.current.conv) : 0;
-                        },
-                        formatRp(val) {
-                            return 'Rp ' + new Intl.NumberFormat('id-ID').format(val);
-                        }
-                    }"
-                    class="card bg-base-100 shadow-xs border border-base-200 rounded-2xl overflow-hidden flex flex-col justify-between"
+                    wire:navigate
+                    class="card bg-base-100 shadow-xs border border-base-200 rounded-2xl overflow-hidden flex flex-col justify-between hover:border-primary/60 transition active:scale-[0.99]"
                 >
                     <div>
-                        {{-- Gambar / Ikon Produk & Badge Stok --}}
+                        {{-- Foto / Ikon Produk --}}
                         <div class="relative aspect-4/3 bg-base-200/70 flex items-center justify-center overflow-hidden">
                             @if ($product->image_path)
                                 <img src="{{ asset('storage/' . $product->image_path) }}" alt="{{ $product->name }}" class="w-full h-full object-cover" loading="lazy">
@@ -82,54 +72,40 @@
                                 <span class="text-4xl">{{ $product->category->icon ?? '📦' }}</span>
                             @endif
 
-                            <span
-                                class="badge badge-xs absolute top-2 right-2 font-medium"
-                                :class="availableUnitStock > 0 ? 'bg-base-100/90 text-base-content border-base-300' : 'badge-error text-error-content'"
-                            >
-                                <span x-show="availableUnitStock > 0" x-text="'Stok: ' + availableUnitStock"></span>
-                                <span x-show="availableUnitStock <= 0">Habis</span>
-                            </span>
+                            @if ($product->stock_qty <= 0)
+                                <div class="absolute inset-0 bg-black/45 flex items-center justify-center">
+                                    <span class="badge badge-error badge-sm font-bold">Habis</span>
+                                </div>
+                            @endif
                         </div>
 
-                        <div class="p-3 pb-2">
-                            <p class="text-[11px] text-base-content/50 font-medium">{{ $product->category->name }}</p>
+                        <div class="p-3">
+                            <p class="text-[11px] text-base-content/50 font-medium truncate">{{ $product->category->name }}</p>
                             <h3 class="font-semibold text-sm leading-snug line-clamp-2 min-h-[2.5rem] mt-0.5">
                                 {{ $product->name }}
                             </h3>
 
-                            {{-- Harga Dinamis Sesuai Satuan Terpilih --}}
-                            <p class="text-primary font-bold text-base mt-1.5" x-text="current ? formatRp(current.price) : '-'"></p>
+                            {{-- Harga Satuan Utama --}}
+                            <p class="text-primary font-extrabold text-base mt-1.5">
+                                Rp {{ number_format($defaultUnit?->price ?? 0, 0, ',', '.') }}
+                            </p>
 
-                            {{-- Tombol Pilihan Satuan --}}
-                            <div class="flex flex-wrap gap-1 mt-2">
-                                <template x-for="unit in units" :key="unit.id">
-                                    <button
-                                        type="button"
-                                        x-on:click="selectedId = unit.id"
-                                        x-text="unit.name"
-                                        class="px-2 py-0.5 text-[11px] rounded-md border transition cursor-pointer"
-                                        :class="selectedId === unit.id
-                                            ? 'bg-primary/10 border-primary text-primary font-semibold'
-                                            : 'bg-base-100 border-base-300 text-base-content/70 hover:border-base-content/40'"
-                                    ></button>
-                                </template>
-                            </div>
+                            {{-- Indikator Pasif Variasi Satuan --}}
+                            <p class="text-[11px] text-base-content/60 truncate mt-1" title="{{ $unitSummary }}">
+                                {{ $unitSummary }}
+                            </p>
                         </div>
                     </div>
 
-                    {{-- Tombol Tambah ke Keranjang --}}
-                    <div class="p-3 pt-1">
-                        <button
-                            type="button"
-                            :disabled="availableUnitStock <= 0"
-                            x-on:click="$wire.addToCart(selectedId)"
-                            class="btn btn-primary btn-sm w-full rounded-xl font-semibold"
-                        >
-                            <span x-show="availableUnitStock > 0">+ Keranjang</span>
-                            <span x-show="availableUnitStock <= 0">Stok Habis</span>
-                        </button>
+                    {{-- Footer Kartu: Rating & Terjual --}}
+                    <div class="px-3 pb-3 pt-1.5 border-t border-base-200/70 flex items-center justify-between text-[11px] text-base-content/60">
+                        <span class="flex items-center gap-0.5 font-medium text-base-content/80">
+                            <span class="text-warning">⭐</span>
+                            {{ $product->reviews_count > 0 ? number_format($product->reviews_avg_rating, 1) : 'Baru' }}
+                        </span>
+                        <span>Terjual {{ $product->sold_count }}</span>
                     </div>
-                </div>
+                </a>
             @endforeach
         </div>
     @endif

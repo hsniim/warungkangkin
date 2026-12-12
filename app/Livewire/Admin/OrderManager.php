@@ -4,6 +4,8 @@ namespace App\Livewire\Admin;
 
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\StoreSetting;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -20,6 +22,22 @@ class OrderManager extends Component
         $this->statusFilter = $filter;
     }
 
+    public function toggleStoreOpen(): void
+    {
+        $setting = StoreSetting::first();
+
+        if ($setting) {
+            $setting->update(['is_open' => ! $setting->is_open]);
+            StoreSetting::clearCache();
+
+            $msg = $setting->is_open
+                ? 'Status warung diubah ke BUKA.'
+                : 'Status warung diubah ke TUTUP SEMENTARA.';
+
+            $this->dispatch('toast', message: $msg, type: 'success');
+        }
+    }
+
     public function inspectProof(int $orderId): void
     {
         $this->inspectingOrderId = $orderId;
@@ -32,20 +50,27 @@ class OrderManager extends Component
 
     public function verifyPayment(int $orderId): void
     {
-        $order = Order::findOrFail($orderId);
+        $result = DB::transaction(function () use ($orderId) {
+            $order = Order::lockForUpdate()->findOrFail($orderId);
 
-        if ($order->order_status === 'cancelled') {
-            $this->dispatch('toast', message: 'Pesanan sudah dibatalkan.', type: 'error');
-            return;
-        }
+            if ($order->order_status === 'cancelled') {
+                return ['ok' => false, 'msg' => 'Pesanan ini sudah dibatalkan dari perangkat lain.'];
+            }
 
-        $order->update([
-            'payment_status' => 'paid',
-            'order_status' => $order->order_status === 'pending' ? 'confirmed' : $order->order_status,
-        ]);
+            if ($order->payment_status === 'paid') {
+                return ['ok' => false, 'msg' => 'Pembayaran pesanan ini sudah berstatus Lunas.'];
+            }
+
+            $order->update([
+                'payment_status' => 'paid',
+                'order_status' => $order->order_status === 'pending' ? 'confirmed' : $order->order_status,
+            ]);
+
+            return ['ok' => true, 'msg' => "Pembayaran {$order->order_code} dikonfirmasi Lunas."];
+        });
 
         $this->inspectingOrderId = null;
-        $this->dispatch('toast', message: "Pembayaran {$order->order_code} dikonfirmasi Lunas.", type: 'success');
+        $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
     }
 
     public function updateOrderStatus(int $orderId, string $nextStatus): void
@@ -56,38 +81,64 @@ class OrderManager extends Component
             return;
         }
 
-        $order = Order::findOrFail($orderId);
+        $result = DB::transaction(function () use ($orderId, $nextStatus) {
+            $order = Order::lockForUpdate()->findOrFail($orderId);
 
-        if ($order->order_status === 'cancelled') {
-            $this->dispatch('toast', message: 'Pesanan yang dibatalkan tidak dapat diubah.', type: 'error');
-            return;
-        }
+            if ($order->order_status === 'cancelled') {
+                return ['ok' => false, 'msg' => 'Pesanan yang sudah dibatalkan tidak dapat diubah.'];
+            }
 
-        $updates = ['order_status' => $nextStatus];
+            if ($order->order_status === $nextStatus) {
+                return ['ok' => false, 'msg' => 'Status pesanan sudah diperbarui sebelumnya.'];
+            }
 
-        // Jika pesanan COD selesai diambil, otomatis tandai pembayaran lunas
-        if ($nextStatus === 'completed' && $order->payment_method === 'cod') {
-            $updates['payment_status'] = 'paid';
-        }
+            // Pengunci Human Error: pesanan non-tunai wajib Lunas sebelum boleh Selesai Diambil
+            if ($nextStatus === 'completed' && $order->payment_method !== 'cod' && $order->payment_status !== 'paid') {
+                return [
+                    'ok' => false,
+                    'msg' => 'Pesanan non-tunai belum Lunas! Konfirmasi pembayaran terlebih dahulu sebelum menyelesaikan pesanan.',
+                ];
+            }
 
-        $order->update($updates);
-        $this->dispatch('toast', message: "Status {$order->order_code} diperbarui.", type: 'success');
+            $updates = ['order_status' => $nextStatus];
+
+            if ($nextStatus === 'completed' && $order->payment_method === 'cod') {
+                $updates['payment_status'] = 'paid';
+            }
+
+            $order->update($updates);
+
+            return ['ok' => true, 'msg' => "Status {$order->order_code} diperbarui."];
+        });
+
+        $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
     }
 
     public function cancelOrder(int $orderId): void
     {
-        DB::transaction(function () use ($orderId) {
+        $result = DB::transaction(function () use ($orderId) {
             $order = Order::with('items')->lockForUpdate()->findOrFail($orderId);
 
-            if (in_array($order->order_status, ['cancelled', 'completed'], true)) {
-                return;
+            if ($order->order_status === 'cancelled') {
+                return ['ok' => false, 'msg' => 'Pesanan ini sudah dibatalkan sebelumnya.'];
             }
 
-            // Kembalikan stok ke masing-masing produk sesuai satuan snapshot saat transaksi
+            if ($order->order_status === 'completed') {
+                return ['ok' => false, 'msg' => 'Pesanan yang sudah selesai diambil tidak dapat dibatalkan.'];
+            }
+
             foreach ($order->items as $item) {
                 if ($item->product_id) {
                     $restoreQty = $item->conversion_qty_snapshot * $item->qty;
-                    Product::where('id', $item->product_id)->increment('stock_qty', $restoreQty);
+                    $product = Product::lockForUpdate()->find($item->product_id);
+                    if ($product) {
+                        $product->increment('stock_qty', $restoreQty);
+                        if ($product->sold_count >= $item->qty) {
+                            $product->decrement('sold_count', $item->qty);
+                        }
+                        $product->refresh();
+                        $product->recordStockLog('cancel_restore', $restoreQty, $order->order_code, 'Dibatalkan oleh admin');
+                    }
                 }
             }
 
@@ -95,14 +146,32 @@ class OrderManager extends Component
                 'order_status' => 'cancelled',
                 'payment_status' => 'cancelled',
             ]);
+
+            return ['ok' => true, 'msg' => 'Pesanan dibatalkan & stok barang dikembalikan.'];
         });
 
         $this->inspectingOrderId = null;
-        $this->dispatch('toast', message: 'Pesanan dibatalkan & stok barang dikembalikan.', type: 'success');
+        $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
     }
 
     public function render()
     {
+        $setting = StoreSetting::current();
+        $nowWib = Carbon::now('Asia/Jakarta');
+        $todayStartUtc = $nowWib->copy()->startOfDay()->utc();
+
+        // Ringkasan Tutup Kasir Harian (Pesanan Selesai Hari Ini)
+        $todayCompleted = Order::where('order_status', 'completed')
+            ->where('updated_at', '>=', $todayStartUtc)
+            ->get(['payment_method', 'total_amount']);
+
+        $dailySummary = [
+            'count' => $todayCompleted->count(),
+            'cash' => (float) $todayCompleted->where('payment_method', 'cod')->sum('total_amount'),
+            'non_cash' => (float) $todayCompleted->whereIn('payment_method', ['qris', 'transfer'])->sum('total_amount'),
+            'total' => (float) $todayCompleted->sum('total_amount'),
+        ];
+
         $counts = [
             'waiting_verification' => Order::where('payment_status', 'waiting_verification')
                 ->where('order_status', '!=', 'cancelled')
@@ -141,7 +210,10 @@ class OrderManager extends Component
         return view('livewire.admin.order-manager', [
             'orders' => $orders,
             'counts' => $counts,
+            'dailySummary' => $dailySummary,
             'inspectingOrder' => $inspectingOrder,
+            'storeSetting' => $setting,
+            'nowWib' => $nowWib,
         ]);
     }
 }

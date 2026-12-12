@@ -4,7 +4,8 @@ namespace App\Livewire;
 
 use App\Models\Category;
 use App\Models\Product;
-use App\Services\CartService;
+use App\Services\OrderService;
+use App\Services\PickupSlotService;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -22,24 +23,10 @@ class Storefront extends Component
             $this->category = ($this->category === $slug) ? '' : $slug;
       }
 
-      public function addToCart(int $unitId, CartService $cartService): void
+      public function render(PickupSlotService $slotService, OrderService $orderService)
       {
-            $result = $cartService->add($unitId, 1);
-            $cart = $cartService->getCart();
+            $orderService->cancelExpiredOrdersIfNeeded();
 
-            $this->dispatch(
-                  'toast',
-                  message: $result['message'],
-                  type: $result['success'] ? 'success' : 'error'
-            );
-
-            if ($result['success']) {
-                  $this->dispatch('cart-updated', totalItems: $cart['total_items']);
-            }
-      }
-
-      public function render()
-      {
             $categories = collect(
                   Cache::remember('active_categories', 3600, function () {
                         return Category::where('is_active', true)
@@ -50,6 +37,8 @@ class Storefront extends Component
             )->map(fn(array $cat) => (object) $cat);
 
             $products = Product::with(['category', 'units'])
+                  ->withAvg('reviews', 'rating')
+                  ->withCount('reviews')
                   ->where('is_active', true)
                   ->when($this->category !== '', function ($query) {
                         $query->whereHas('category', fn($q) => $q->where('slug', $this->category));
@@ -65,6 +54,7 @@ class Storefront extends Component
             return view('livewire.storefront', [
                   'categories' => $categories,
                   'products' => $products,
+                  'slotInfo' => $slotService->getAvailableSlots(),
             ]);
       }
 }

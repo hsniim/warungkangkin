@@ -1,0 +1,104 @@
+<?php
+
+namespace App\Livewire\Admin;
+
+use App\Models\StoreSetting;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Livewire\Attributes\Layout;
+use Livewire\Component;
+
+#[Layout('layouts.admin')]
+class StoreSettings extends Component
+{
+    public string $store_name = '';
+    public bool $is_open = true;
+    public string $open_time = '05:00';
+    public string $close_time = '21:00';
+    public int|string $prep_minutes = 30;
+    public int|string $max_cod_amount = 300000;
+    public string $whatsapp_number = '';
+    public string $address = '';
+    public string $maps_url = '';
+
+    // Form Ganti Password Admin
+    public string $current_password = '';
+    public string $new_password = '';
+    public string $new_password_confirmation = '';
+
+    public function mount(): void
+    {
+        $setting = StoreSetting::current();
+
+        $this->store_name = $setting->store_name;
+        $this->is_open = $setting->is_open;
+        $this->open_time = $setting->open_time;
+        $this->close_time = $setting->close_time;
+        $this->prep_minutes = (int) $setting->prep_minutes;
+        $this->max_cod_amount = (int) $setting->max_cod_amount;
+        $this->whatsapp_number = $setting->whatsapp_number;
+        $this->address = $setting->address ?? '';
+        $this->maps_url = $setting->maps_url ?? '';
+    }
+
+    public function save(): void
+    {
+        $validated = $this->validate([
+            'store_name' => ['required', 'string', 'min:2', 'max:100'],
+            'is_open' => ['boolean'],
+            'open_time' => ['required', 'date_format:H:i'],
+            'close_time' => ['required', 'date_format:H:i', 'after:open_time'],
+            'prep_minutes' => ['required', 'integer', 'min:5', 'max:180'],
+            'max_cod_amount' => ['required', 'numeric', 'min:0'],
+            'whatsapp_number' => ['required', 'string', 'min:10', 'max:20'],
+            'address' => ['required', 'string', 'max:500'],
+            'maps_url' => ['nullable', 'url', 'max:255'],
+        ], [
+            'close_time.after' => 'Jam tutup harus lebih malam dari jam buka.',
+            'maps_url.url' => 'Link Google Maps harus berupa URL valid (diawali https://).',
+        ]);
+
+        $setting = StoreSetting::first();
+        if ($setting) {
+            $setting->update([
+                ...$validated,
+                'maps_url' => ! empty($validated['maps_url']) ? trim($validated['maps_url']) : null,
+            ]);
+            StoreSetting::clearCache();
+        }
+
+        $this->dispatch('toast', message: 'Pengaturan Warung Kangkin berhasil disimpan.', type: 'success');
+    }
+
+    public function updatePassword(): void
+    {
+        $this->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'string', 'min:6', 'confirmed'],
+        ], [
+            'current_password.required' => 'Password lama wajib diisi.',
+            'new_password.required' => 'Password baru wajib diisi.',
+            'new_password.min' => 'Password baru minimal 6 karakter.',
+            'new_password.confirmed' => 'Konfirmasi password baru tidak cocok.',
+        ]);
+
+        $user = Auth::user();
+
+        if (! $user || ! Hash::check($this->current_password, $user->password)) {
+            $this->addError('current_password', 'Password lama tidak sesuai.');
+            return;
+        }
+
+        $user->update([
+            'password' => Hash::make($this->new_password),
+        ]);
+
+        $this->reset(['current_password', 'new_password', 'new_password_confirmation']);
+        $this->dispatch('toast', message: 'Password akun admin berhasil diperbarui.', type: 'success');
+    }
+
+    public function render()
+    {
+        return view('livewire.admin.store-settings');
+    }
+}

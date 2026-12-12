@@ -17,13 +17,16 @@ class Product extends Model
         'image_path',
         'base_unit',
         'stock_qty',
+        'sold_count',
         'min_stock_alert',
         'is_active',
     ];
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+        ];
     }
 
     public function category(): BelongsTo
@@ -39,6 +42,27 @@ class Product extends Model
     public function defaultUnit(): HasOne
     {
         return $this->hasOne(ProductUnit::class)->where('is_default', true);
+    }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class)->latest();
+    }
+
+    public function stockLogs(): HasMany
+    {
+        return $this->hasMany(StockLog::class)->latest();
+    }
+
+    public function recordStockLog(string $type, int $qtyChange, ?string $reference = null, ?string $notes = null): void
+    {
+        $this->stockLogs()->create([
+            'type' => $type,
+            'qty_change' => $qtyChange,
+            'stock_after' => max(0, (int) $this->stock_qty),
+            'reference' => $reference,
+            'notes' => $notes,
+        ]);
     }
 
     public function hasStockFor(ProductUnit $unit, int $qty = 1): bool

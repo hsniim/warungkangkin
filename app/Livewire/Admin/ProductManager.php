@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Category;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductUnit;
 use Illuminate\Support\Facades\Cache;
@@ -26,15 +27,26 @@ class ProductManager extends Component
     // State Modal Produk (Tambah / Edit)
     public bool $showProductModal = false;
     public ?int $editingProductId = null;
+    public string $productType = 'unit'; // 'unit' (kemasan/satuan) | 'weight' (timbangan gram/kg)
     public ?int $category_id = null;
     public string $name = '';
     public string $description = '';
     public string $base_unit = 'pcs';
-    public int $stock_qty = 0;
-    public int $min_stock_alert = 5;
+    public int|string $stock_qty = 0;
+    public int|string $min_stock_alert = 5;
     public bool $is_active = true;
     public $photo = null;
     public ?string $existingImagePath = null;
+    public bool $removeExistingPhoto = false;
+
+    // Input stok awal terpandu saat tambah produk baru
+    public string $initialStockUnitIndex = 'base';
+    public int|string $initialStockMultiplier = 0;
+
+    // Mode koreksi stok manual (opname) saat edit produk
+    public bool $enableStockCorrection = false;
+    public int|string $correctedStockQty = 0;
+    public string $correctionReason = '';
 
     // Repeater variasi satuan jual
     public array $units = [];
@@ -42,7 +54,10 @@ class ProductManager extends Component
     // State Modal Restok Cepat
     public ?int $restockProductId = null;
     public ?int $restockUnitId = null;
-    public int $restockQty = 1;
+    public int|string $restockQty = 1;
+
+    // State Modal Riwayat Mutasi Stok
+    public ?int $historyProductId = null;
 
     // State Modal Tambah Kategori Cepat
     public bool $showCategoryModal = false;
@@ -53,10 +68,56 @@ class ProductManager extends Component
     {
         $this->resetProductForm();
         $this->category_id = Category::orderBy('sort_order')->value('id');
+        $this->productType = 'unit';
+        $this->base_unit = 'pcs';
         $this->units = [
             ['id' => null, 'unit_name' => '1 Pcs', 'conversion_qty' => 1, 'price' => '', 'is_default' => true],
         ];
         $this->showProductModal = true;
+    }
+
+    public function setProductType(string $type): void
+    {
+        if ($this->editingProductId) {
+            return;
+        }
+
+        $this->productType = $type;
+
+        if ($type === 'weight') {
+            $this->base_unit = 'gram';
+            $this->min_stock_alert = 2000;
+            $this->units = [
+                ['id' => null, 'unit_name' => '500 Gram (1/2 Kg)', 'conversion_qty' => 500, 'price' => '', 'is_default' => false],
+                ['id' => null, 'unit_name' => '1 Kg', 'conversion_qty' => 1000, 'price' => '', 'is_default' => true],
+            ];
+        } else {
+            $this->base_unit = 'pcs';
+            $this->min_stock_alert = 5;
+            $this->units = [
+                ['id' => null, 'unit_name' => '1 Pcs', 'conversion_qty' => 1, 'price' => '', 'is_default' => true],
+            ];
+        }
+
+        $this->initialStockUnitIndex = 'base';
+        $this->initialStockMultiplier = 0;
+    }
+
+    public function addQuickWeightUnit(string $label, int $grams): void
+    {
+        $exists = collect($this->units)->contains('conversion_qty', $grams);
+        if ($exists) {
+            $this->dispatch('toast', message: "Ukuran {$label} sudah ada dalam daftar.", type: 'error');
+            return;
+        }
+
+        $this->units[] = [
+            'id' => null,
+            'unit_name' => $label,
+            'conversion_qty' => $grams,
+            'price' => '',
+            'is_default' => count($this->units) === 0,
+        ];
     }
 
     public function openEditModal(int $productId): void
@@ -65,14 +126,21 @@ class ProductManager extends Component
         $product = Product::with('units')->findOrFail($productId);
 
         $this->editingProductId = $product->id;
+        $this->productType = $product->base_unit === 'gram' ? 'weight' : 'unit';
         $this->category_id = $product->category_id;
         $this->name = $product->name;
         $this->description = $product->description ?? '';
         $this->base_unit = $product->base_unit;
         $this->stock_qty = $product->stock_qty;
+        $this->correctedStockQty = $product->stock_qty;
         $this->min_stock_alert = $product->min_stock_alert;
         $this->is_active = $product->is_active;
         $this->existingImagePath = $product->image_path;
+
+        $usedUnitIds = OrderItem::whereIn('product_unit_id', $product->units->pluck('id'))
+            ->pluck('product_unit_id')
+            ->unique()
+            ->toArray();
 
         $this->units = $product->units->map(fn(ProductUnit $u) => [
             'id' => $u->id,
@@ -80,15 +148,22 @@ class ProductManager extends Component
             'conversion_qty' => $u->conversion_qty,
             'price' => (int) $u->price,
             'is_default' => $u->is_default,
+            'has_orders' => in_array($u->id, $usedUnitIds, true),
         ])->toArray();
 
         if (empty($this->units)) {
             $this->units = [
-                ['id' => null, 'unit_name' => '1 ' . ucfirst($product->base_unit), 'conversion_qty' => 1, 'price' => '', 'is_default' => true],
+                ['id' => null, 'unit_name' => '1 ' . ucfirst($product->base_unit), 'conversion_qty' => 1, 'price' => '', 'is_default' => true, 'has_orders' => false],
             ];
         }
 
         $this->showProductModal = true;
+    }
+
+    public function markRemoveExistingPhoto(): void
+    {
+        $this->removeExistingPhoto = true;
+        $this->photo = null;
     }
 
     public function addUnitRow(): void
@@ -99,6 +174,7 @@ class ProductManager extends Component
             'conversion_qty' => 1,
             'price' => '',
             'is_default' => false,
+            'has_orders' => false,
         ];
     }
 
@@ -112,6 +188,10 @@ class ProductManager extends Component
         unset($this->units[$index]);
         $this->units = array_values($this->units);
 
+        if ($this->initialStockUnitIndex === (string) $index) {
+            $this->initialStockUnitIndex = 'base';
+        }
+
         if ($wasDefault && isset($this->units[0])) {
             $this->units[0]['is_default'] = true;
         }
@@ -124,36 +204,69 @@ class ProductManager extends Component
         }
     }
 
+    public function getComputedInitialStock(): int
+    {
+        $qty = is_numeric($this->initialStockMultiplier) ? max(0, (int) $this->initialStockMultiplier) : 0;
+
+        if ($this->initialStockUnitIndex === 'base') {
+            return $qty;
+        }
+
+        $idx = (int) $this->initialStockUnitIndex;
+        $conv = is_numeric($this->units[$idx]['conversion_qty'] ?? null)
+            ? max(1, (int) $this->units[$idx]['conversion_qty'])
+            : 1;
+
+        return $qty * $conv;
+    }
+
     public function saveProduct(): void
     {
-        $this->validate([
+        $rules = [
             'category_id' => ['required', 'exists:categories,id'],
             'name' => ['required', 'string', 'min:2', 'max:150'],
             'description' => ['nullable', 'string', 'max:500'],
             'base_unit' => ['required', 'string', 'max:30'],
-            'stock_qty' => ['required', 'integer', 'min:0'],
             'min_stock_alert' => ['required', 'integer', 'min:0'],
             'photo' => ['nullable', 'image', 'max:2048'],
             'units' => ['required', 'array', 'min:1'],
             'units.*.unit_name' => ['required', 'string', 'max:60'],
             'units.*.conversion_qty' => ['required', 'integer', 'min:1'],
             'units.*.price' => ['required', 'numeric', 'min:100'],
-        ], [
+        ];
+
+        if (! $this->editingProductId) {
+            $rules['initialStockMultiplier'] = ['required', 'integer', 'min:0'];
+        } elseif ($this->enableStockCorrection) {
+            $rules['correctedStockQty'] = ['required', 'integer', 'min:0'];
+            $rules['correctionReason'] = ['required', 'string', 'min:3', 'max:150'];
+        }
+
+        $this->validate($rules, [
             'category_id.required' => 'Pilih kategori produk.',
             'name.required' => 'Nama produk wajib diisi.',
-            'base_unit.required' => 'Satuan dasar stok wajib diisi.',
+            'base_unit.required' => 'Satuan dasar gudang wajib diisi.',
+            'min_stock_alert.required' => 'Batas peringatan stok wajib diisi.',
+            'initialStockMultiplier.required' => 'Jumlah stok awal wajib diisi (isi 0 jika belum ada stok).',
+            'correctedStockQty.required' => 'Jumlah stok fisik hasil opname wajib diisi.',
+            'correctionReason.required' => 'Tulis alasan koreksi stok (misal: Selisih hitung rak / rusak).',
             'units.*.unit_name.required' => 'Nama satuan jual wajib diisi.',
+            'units.*.conversion_qty.required' => 'Isi konversi wajib diisi.',
             'units.*.conversion_qty.min' => 'Isi konversi minimal 1.',
             'units.*.price.required' => 'Harga jual wajib diisi.',
         ]);
 
-        // Pastikan tepat ada 1 satuan default
         if (! collect($this->units)->contains('is_default', true)) {
             $this->units[0]['is_default'] = true;
         }
 
         DB::transaction(function () {
             $imagePath = $this->existingImagePath;
+
+            if ($this->removeExistingPhoto && $imagePath) {
+                Storage::disk('public')->delete($imagePath);
+                $imagePath = null;
+            }
 
             if ($this->photo) {
                 if ($imagePath) {
@@ -164,20 +277,45 @@ class ProductManager extends Component
 
             $slug = $this->generateUniqueSlug($this->name, $this->editingProductId);
 
-            $product = Product::updateOrCreate(
-                ['id' => $this->editingProductId],
-                [
+            if (! $this->editingProductId) {
+                $initialStock = $this->getComputedInitialStock();
+
+                $product = Product::create([
                     'category_id' => $this->category_id,
                     'name' => trim($this->name),
                     'slug' => $slug,
                     'description' => trim($this->description) !== '' ? trim($this->description) : null,
                     'image_path' => $imagePath,
                     'base_unit' => strtolower(trim($this->base_unit)),
-                    'stock_qty' => $this->stock_qty,
-                    'min_stock_alert' => $this->min_stock_alert,
+                    'stock_qty' => $initialStock,
+                    'min_stock_alert' => (int) $this->min_stock_alert,
                     'is_active' => $this->is_active,
-                ]
-            );
+                ]);
+
+                if ($initialStock > 0) {
+                    $product->recordStockLog('initial', $initialStock, null, 'Stok awal produk baru');
+                }
+            } else {
+                $product = Product::lockForUpdate()->findOrFail($this->editingProductId);
+                $oldStock = (int) $product->stock_qty;
+                $newStock = $this->enableStockCorrection ? (int) $this->correctedStockQty : $oldStock;
+
+                $product->update([
+                    'category_id' => $this->category_id,
+                    'name' => trim($this->name),
+                    'slug' => $slug,
+                    'description' => trim($this->description) !== '' ? trim($this->description) : null,
+                    'image_path' => $imagePath,
+                    'stock_qty' => $newStock,
+                    'min_stock_alert' => (int) $this->min_stock_alert,
+                    'is_active' => $this->is_active,
+                ]);
+
+                if ($this->enableStockCorrection && $newStock !== $oldStock) {
+                    $diff = $newStock - $oldStock;
+                    $product->recordStockLog('adjustment', $diff, null, trim($this->correctionReason));
+                }
+            }
 
             $keptIds = [];
 
@@ -207,7 +345,7 @@ class ProductManager extends Component
             $product->units()->whereNotIn('id', $keptIds)->delete();
         });
 
-        $msg = $this->editingProductId ? 'Produk berhasil diperbarui.' : 'Produk baru berhasil ditambahkan.';
+        $msg = $this->editingProductId ? 'Perubahan produk berhasil disimpan.' : 'Produk baru berhasil ditambahkan.';
         $this->showProductModal = false;
         $this->resetProductForm();
         $this->dispatch('toast', message: $msg, type: 'success');
@@ -218,7 +356,7 @@ class ProductManager extends Component
         $product = Product::findOrFail($productId);
         $product->update(['is_active' => ! $product->is_active]);
 
-        $status = $product->is_active ? 'diaktifkan' : 'dinonaktifkan';
+        $status = $product->is_active ? 'ditampilkan di katalog' : 'disembunyikan dari katalog';
         $this->dispatch('toast', message: "{$product->name} {$status}.", type: 'success');
     }
 
@@ -239,16 +377,32 @@ class ProductManager extends Component
             'restockProductId' => ['required', 'exists:products,id'],
             'restockUnitId' => ['required', 'exists:product_units,id'],
             'restockQty' => ['required', 'integer', 'min:1'],
+        ], [
+            'restockQty.required' => 'Jumlah masuk wajib diisi.',
+            'restockQty.min' => 'Jumlah masuk minimal 1.',
         ]);
 
-        $product = Product::findOrFail($this->restockProductId);
-        $unit = ProductUnit::where('product_id', $product->id)->findOrFail($this->restockUnitId);
+        DB::transaction(function () {
+            $product = Product::lockForUpdate()->findOrFail($this->restockProductId);
+            $unit = ProductUnit::where('product_id', $product->id)->findOrFail($this->restockUnitId);
 
-        $addedBaseStock = $unit->conversion_qty * $this->restockQty;
-        $product->increment('stock_qty', $addedBaseStock);
+            $qty = (int) $this->restockQty;
+            $addedBaseStock = $unit->conversion_qty * $qty;
+
+            $product->increment('stock_qty', $addedBaseStock);
+            $product->refresh();
+            $product->recordStockLog('restock', $addedBaseStock, null, "Restok +{$qty} {$unit->unit_name}");
+
+            $this->dispatch('toast', message: "Stok {$product->name} bertambah (+{$qty} {$unit->unit_name}).", type: 'success');
+        });
 
         $this->restockProductId = null;
-        $this->dispatch('toast', message: "Stok {$product->name} bertambah (+{$this->restockQty} {$unit->unit_name}).", type: 'success');
+    }
+
+    // --- Riwayat Mutasi Stok ---
+    public function openStockHistory(int $productId): void
+    {
+        $this->historyProductId = $productId;
     }
 
     // --- Fitur Tambah Kategori Cepat ---
@@ -272,7 +426,6 @@ class ProductManager extends Component
             'is_active' => true,
         ]);
 
-        // Hapus cache Redis agar kategori baru langsung muncul di halaman depan
         Cache::forget('active_categories');
 
         $this->category_id = $category->id;
@@ -290,12 +443,19 @@ class ProductManager extends Component
             'description',
             'photo',
             'existingImagePath',
+            'removeExistingPhoto',
             'units',
+            'enableStockCorrection',
+            'correctionReason',
         ]);
+        $this->productType = 'unit';
         $this->base_unit = 'pcs';
         $this->stock_qty = 0;
+        $this->correctedStockQty = 0;
         $this->min_stock_alert = 5;
         $this->is_active = true;
+        $this->initialStockUnitIndex = 'base';
+        $this->initialStockMultiplier = 0;
     }
 
     private function generateUniqueSlug(string $name, ?int $ignoreId = null): string
@@ -331,11 +491,16 @@ class ProductManager extends Component
             ? Product::with('units')->find($this->restockProductId)
             : null;
 
+        $historyProduct = $this->historyProductId
+            ? Product::with(['stockLogs' => fn($q) => $q->limit(30)])->find($this->historyProductId)
+            : null;
+
         return view('livewire.admin.product-manager', [
             'categories' => $categories,
             'products' => $products,
             'lowStockCount' => $lowStockCount,
             'restockProduct' => $restockProduct,
+            'historyProduct' => $historyProduct,
         ]);
     }
 }
