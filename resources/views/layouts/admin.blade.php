@@ -12,7 +12,7 @@
     <div wire:offline class="bg-error text-error-content text-xs font-bold text-center py-2 px-4 sticky top-0 z-50 shadow-md">
         📡 Koneksi internet admin terputus. Pembaruan otomatis dijeda hingga sinyal kembali...
     </div>
-    
+
     {{-- Header Admin --}}
     <header class="sticky top-0 z-30 bg-neutral text-neutral-content shadow-sm">
         <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
@@ -47,6 +47,14 @@
                     class="btn btn-sm rounded-xl {{ request()->routeIs('admin.products') ? 'btn-primary' : 'btn-ghost' }}"
                 >
                     🏷️ Produk & Stok
+                </a>
+
+                <a
+                    href="{{ route('admin.reports') }}"
+                    wire:navigate
+                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.reports') ? 'btn-primary' : 'btn-ghost' }}"
+                >
+                    📊 Laporan
                 </a>
 
                 <a
