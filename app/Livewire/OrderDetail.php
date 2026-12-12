@@ -4,9 +4,11 @@ namespace App\Livewire;
 
 use App\Models\Order;
 use App\Models\PaymentAccount;
-use App\Models\Review;
+use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Services\CartService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -15,13 +17,11 @@ class OrderDetail extends Component
       use WithFileUploads;
 
       public Order $order;
-      public $paymentProof;
-      public array $reviewInputs = [];
+      public $paymentProof = null;
 
       public function mount(Order $order): void
       {
-            $this->order = $order->load(['items', 'reviews']);
-            $this->prepareReviewForms();
+            $this->order = $order->load('items');
       }
 
       public function uploadProof(): void
@@ -29,98 +29,154 @@ class OrderDetail extends Component
             $this->validate([
                   'paymentProof' => ['required', 'image', 'max:3072'],
             ], [
-                  'paymentProof.required' => 'Pilih foto bukti transfer/QRIS terlebih dahulu.',
-                  'paymentProof.image' => 'File harus berupa gambar (JPG, PNG, atau WebP).',
-                  'paymentProof.max' => 'Ukuran gambar maksimal 3 MB.',
+                  'paymentProof.required' => 'Pilih foto bukti pembayaran terlebih dahulu.',
+                  'paymentProof.image' => 'File harus berupa gambar (JPG/PNG).',
+                  'paymentProof.max' => 'Ukuran foto maksimal 3 MB.',
             ]);
 
-            $path = $this->paymentProof->store('payment-proofs', 'public');
+            DB::transaction(function () {
+                  $freshOrder = Order::lockForUpdate()->findOrFail($this->order->id);
 
-            $this->order->update([
-                  'payment_proof_path' => $path,
-                  'payment_status' => 'waiting_verification',
-            ]);
+                  if ($freshOrder->order_status === 'cancelled') {
+                        $this->dispatch('toast', message: 'Pesanan ini sudah dibatalkan.', type: 'error');
+                        return;
+                  }
 
-            $this->reset('paymentProof');
-            $this->order->refresh();
+                  if ($freshOrder->payment_proof_path) {
+                        Storage::disk('public')->delete($freshOrder->payment_proof_path);
+                  }
 
-            $this->dispatch('toast', message: 'Bukti pembayaran berhasil dikirim!', type: 'success');
+                  $path = $this->paymentProof->store('payment-proofs', 'public');
+
+                  $freshOrder->update([
+                        'payment_proof_path' => $path,
+                        'payment_status' => 'waiting_verification',
+                  ]);
+
+                  $this->order = $freshOrder->fresh('items');
+                  $this->paymentProof = null;
+
+                  $this->dispatch('toast', message: 'Bukti pembayaran terkirim! Menunggu konfirmasi warung.', type: 'success');
+            });
       }
 
-      public function submitReview(int $productId): void
+      public function cancelByCustomer(): void
       {
-            if ($this->order->order_status !== 'completed') {
-                  $this->dispatch('toast', message: 'Ulasan hanya dapat diberikan setelah pesanan selesai diambil.', type: 'error');
-                  return;
-            }
+            $result = DB::transaction(function () {
+                  $freshOrder = Order::with('items')->lockForUpdate()->findOrFail($this->order->id);
 
-            if (! $this->order->items->contains('product_id', $productId)) {
-                  return;
-            }
+                  $canCancelCod = $freshOrder->payment_method === 'cod' && $freshOrder->order_status === 'confirmed';
+                  $canCancelOnline = in_array($freshOrder->payment_method, ['qris', 'transfer'], true)
+                        && $freshOrder->order_status === 'pending'
+                        && $freshOrder->payment_status === 'unpaid';
 
-            $this->validate([
-                  "reviewInputs.{$productId}.rating" => ['required', 'integer', 'min:1', 'max:5'],
-                  "reviewInputs.{$productId}.comment" => ['nullable', 'string', 'max:500'],
-            ]);
+                  if (! $canCancelCod && ! $canCancelOnline) {
+                        return [
+                              'ok' => false,
+                              'msg' => 'Pesanan sudah diproses atau sedang diverifikasi pembayarannya, tidak dapat dibatalkan langsung.',
+                        ];
+                  }
 
-            $input = $this->reviewInputs[$productId];
+                  foreach ($freshOrder->items as $item) {
+                        if ($item->product_id) {
+                              $restoreQty = $item->conversion_qty_snapshot * $item->qty;
+                              $product = Product::lockForUpdate()->find($item->product_id);
+                              if ($product) {
+                                    $product->increment('stock_qty', $restoreQty);
+                                    if ($product->sold_count >= $item->qty) {
+                                          $product->decrement('sold_count', $item->qty);
+                                    }
+                                    $product->refresh();
+                                    $product->recordStockLog('cancel_restore', $restoreQty, $freshOrder->order_code, 'Dibatalkan oleh pembeli');
+                              }
+                        }
+                  }
 
-            Review::updateOrCreate(
-                  [
-                        'order_id' => $this->order->id,
-                        'product_id' => $productId,
-                  ],
-                  [
-                        'customer_name' => $this->order->customer_name,
-                        'rating' => (int) $input['rating'],
-                        'comment' => ! empty($input['comment']) ? trim($input['comment']) : null,
-                  ]
-            );
+                  $freshOrder->update([
+                        'order_status' => 'cancelled',
+                        'payment_status' => 'cancelled',
+                  ]);
 
-            $this->order->load('reviews');
-            unset($this->reviewInputs[$productId]);
+                  $this->order = $freshOrder->fresh('items');
 
-            $this->dispatch('toast', message: 'Terima kasih! Ulasan Anda berhasil disimpan.', type: 'success');
+                  return ['ok' => true, 'msg' => 'Pesanan berhasil dibatalkan dan stok dikembalikan.'];
+            });
+
+            $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
       }
 
       public function reorder(CartService $cartService): void
       {
-            $result = $cartService->reorderFromOrder($this->order);
-            $cart = $cartService->getCart();
+            $res = $cartService->reorderFromOrder($this->order);
 
-            $this->dispatch(
-                  'toast',
-                  message: $result['message'],
-                  type: $result['success'] ? 'success' : 'error'
-            );
-
-            if ($result['success']) {
-                  $this->dispatch('cart-updated', totalItems: $cart['total_items']);
-                  $this->dispatch('open-cart');
+            if (! $res['success']) {
+                  $this->dispatch('toast', message: $res['message'], type: 'error');
+                  return;
             }
-      }
 
-      private function prepareReviewForms(): void
-      {
-            foreach ($this->order->items as $item) {
-                  if ($item->product_id && ! $this->order->reviews->contains('product_id', $item->product_id)) {
-                        $this->reviewInputs[$item->product_id] = [
-                              'rating' => 5,
-                              'comment' => '',
-                        ];
-                  }
-            }
+            $this->dispatch('cart-updated', totalItems: $cartService->getCart()['total_items']);
+            $this->dispatch('toast', message: $res['message'], type: 'success');
+            $this->redirectRoute('home', navigate: true);
       }
 
       public function render()
       {
-            $paymentAccounts = PaymentAccount::where('is_active', true)
-                  ->where('type', $this->order->payment_method)
-                  ->get();
+            $this->order->refresh()->load('items');
+
+            $setting = StoreSetting::current();
+            $qrisAccount = PaymentAccount::where('type', 'qris')->where('is_active', true)->first();
+            $bankAccounts = PaymentAccount::where('type', 'transfer')->where('is_active', true)->get();
+
+            // Status utama gabungan yang mudah dipahami pembeli
+            $statusDisplay = match (true) {
+                  $this->order->order_status === 'cancelled' => [
+                        'label' => 'Dibatalkan',
+                        'badge' => 'badge-error',
+                        'desc' => 'Pesanan ini telah dibatalkan.',
+                  ],
+                  $this->order->order_status === 'completed' => [
+                        'label' => 'Selesai Diambil',
+                        'badge' => 'badge-success',
+                        'desc' => 'Terima kasih sudah berbelanja di ' . $setting->store_name . '!',
+                  ],
+                  $this->order->order_status === 'ready_for_pickup' => [
+                        'label' => 'Siap Diambil di Warung',
+                        'badge' => 'badge-success',
+                        'desc' => 'Belanjaan Anda sudah selesai dikemas dan siap diambil.',
+                  ],
+                  $this->order->order_status === 'packing' => [
+                        'label' => 'Sedang Dikemas',
+                        'badge' => 'badge-info',
+                        'desc' => 'Pemilik warung sedang menyiapkan barang pesanan Anda.',
+                  ],
+                  $this->order->order_status === 'confirmed' => [
+                        'label' => 'Diterima (Menunggu Dikemas)',
+                        'badge' => 'badge-primary',
+                        'desc' => 'Pesanan sudah masuk ke antrean warung.',
+                  ],
+                  $this->order->payment_status === 'waiting_verification' => [
+                        'label' => 'Menunggu Konfirmasi Pembayaran',
+                        'badge' => 'badge-info',
+                        'desc' => 'Bukti pembayaran sudah diterima dan sedang dicek oleh pemilik warung.',
+                  ],
+                  default => [
+                        'label' => 'Menunggu Pembayaran',
+                        'badge' => 'badge-warning',
+                        'desc' => 'Segera lakukan pembayaran dan unggah bukti sebelum batas waktu berakhir.',
+                  ],
+            };
+
+            $canSelfCancel = ($this->order->payment_method === 'cod' && $this->order->order_status === 'confirmed')
+                  || (in_array($this->order->payment_method, ['qris', 'transfer'], true)
+                        && $this->order->order_status === 'pending'
+                        && $this->order->payment_status === 'unpaid');
 
             return view('livewire.order-detail', [
-                  'paymentAccounts' => $paymentAccounts,
-                  'storeSetting' => StoreSetting::current(),
+                  'storeSetting' => $setting,
+                  'qrisAccount' => $qrisAccount,
+                  'bankAccounts' => $bankAccounts,
+                  'statusDisplay' => $statusDisplay,
+                  'canSelfCancel' => $canSelfCancel,
             ]);
       }
 }
