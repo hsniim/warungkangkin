@@ -95,15 +95,36 @@
                     </div>
                 @endforeach
 
-                <form wire:submit="uploadProof" class="space-y-2 pt-1">
+                <form
+                    wire:submit="uploadProof"
+                    x-data="{
+                        compressing: false,
+                        async handleFile(event) {
+                            const rawFile = event.target.files[0];
+                            if (!rawFile) return;
+                            this.compressing = true;
+                            const compressed = await window.warungCompressImage(rawFile, 1280, 0.78);
+                            $wire.upload('paymentProof', compressed, () => {
+                                this.compressing = false;
+                            }, () => {
+                                this.compressing = false;
+                            });
+                        }
+                    }"
+                    class="space-y-2 pt-1"
+                >
                     <label class="block text-xs font-semibold">Unggah Bukti Pembayaran</label>
                     <input
                         type="file"
-                        wire:model="paymentProof"
+                        x-on:change="handleFile($event)"
                         accept="image/*"
                         class="file-input file-input-bordered file-input-sm w-full rounded-xl"
                     />
                     @error('paymentProof') <p class="text-error text-xs">{{ $message }}</p> @enderror
+
+                    <div x-show="compressing" style="display: none;" class="text-xs text-info font-medium">
+                        Mengecilkan ukuran foto otomatis agar cepat terunggah...
+                    </div>
 
                     <div wire:loading wire:target="paymentProof" class="text-xs text-primary font-medium">
                         Mengunggah pratinjau gambar...
@@ -112,11 +133,14 @@
                     <button
                         type="submit"
                         wire:loading.attr="disabled"
+                        wire:offline.attr="disabled"
+                        x-bind:disabled="compressing"
                         class="btn btn-primary btn-sm w-full rounded-xl font-bold"
                     >
                         Kirim Bukti Pembayaran
                     </button>
                 </form>
+
             @elseif ($order->payment_proof_path)
                 <div class="space-y-2">
                     <p class="text-xs text-base-content/60">Bukti pembayaran yang diunggah:</p>

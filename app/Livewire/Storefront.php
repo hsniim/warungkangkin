@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\Category;
 use App\Models\Product;
+use App\Services\OrderService;
 use App\Services\PickupSlotService;
 use Illuminate\Support\Facades\Cache;
 use Livewire\Attributes\Url;
@@ -22,8 +23,10 @@ class Storefront extends Component
             $this->category = ($this->category === $slug) ? '' : $slug;
       }
 
-      public function render(PickupSlotService $slotService)
+      public function render(PickupSlotService $slotService, OrderService $orderService)
       {
+            $orderService->cancelExpiredOrdersIfNeeded();
+
             $categories = collect(
                   Cache::remember('active_categories', 3600, function () {
                         return Category::where('is_active', true)
