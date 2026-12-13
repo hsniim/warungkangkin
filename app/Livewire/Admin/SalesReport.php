@@ -9,7 +9,7 @@ use Livewire\Component;
 use Livewire\WithPagination;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
-#[Layout('components.layouts.admin')]
+#[Layout('layouts.admin')]
 class SalesReport extends Component
 {
       use WithPagination;

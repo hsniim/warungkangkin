@@ -3,6 +3,7 @@
 namespace App\Livewire\Admin;
 
 use App\Models\PaymentAccount;
+use App\Services\ImageOptimizerService;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -38,7 +39,7 @@ class PaymentSettings extends Component
         }
     }
 
-    public function saveQris(): void
+    public function saveQris(ImageOptimizerService $imageOptimizer): void
     {
         $this->validate([
             'qrisHolder' => ['required', 'string', 'max:100'],
@@ -54,7 +55,7 @@ class PaymentSettings extends Component
             if ($qris->qr_image_path) {
                 Storage::disk('public')->delete($qris->qr_image_path);
             }
-            $qris->qr_image_path = $this->qrisImage->store('payment-qris', 'public');
+            $qris->qr_image_path = $imageOptimizer->storeOptimized($this->qrisImage, 'payment-qris', 1200, 85);
         }
 
         $qris->save();
