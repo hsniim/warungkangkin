@@ -1,190 +1,162 @@
-<div class="space-y-4 pb-6">
-    <div class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h1 class="font-bold text-lg">Laporan & Bukti Penjualan</h1>
-            <p class="text-xs text-base-content/60">Rekap omzet & arsip bukti transaksi pesanan selesai diambil</p>
+@php
+    $payLabels = ['cod' => 'Tunai', 'qris' => 'QRIS', 'transfer' => 'Transfer bank'];
+    $rp = fn ($v) => 'Rp' . number_format((float) $v, 0, ',', '.');
+    $maxSales = (float) ($topProducts->max('total_sales') ?: 1);
+@endphp
+
+<div class="space-y-3">
+    {{-- Filter --}}
+    <div class="space-y-2">
+        <div class="no-scrollbar flex gap-2 overflow-x-auto">
+            @foreach (['today' => 'Hari ini', '7days' => '7 hari', '30days' => '30 hari', 'all' => 'Semua waktu'] as $key => $label)
+                <button type="button" wire:click="$set('period', '{{ $key }}')" class="shop-chip {{ $period === $key ? 'shop-chip-active' : '' }}">{{ $label }}</button>
+            @endforeach
         </div>
-
-        <button type="button" wire:click="exportCsv" class="btn btn-sm btn-outline btn-primary rounded-xl font-bold">
-            📥 Unduh Bukti CSV
-        </button>
-    </div>
-
-    {{-- Filter Periode & Metode Pembayaran --}}
-    <div class="flex flex-col sm:flex-row gap-2">
-        <div class="join bg-base-100 p-1 rounded-xl border border-base-200">
-            <button type="button" wire:click="$set('period', 'today')" class="btn btn-xs join-item rounded-lg {{ $period === 'today' ? 'btn-primary' : 'btn-ghost' }}">
-                Hari Ini
-            </button>
-            <button type="button" wire:click="$set('period', '7days')" class="btn btn-xs join-item rounded-lg {{ $period === '7days' ? 'btn-primary' : 'btn-ghost' }}">
-                7 Hari
-            </button>
-            <button type="button" wire:click="$set('period', '30days')" class="btn btn-xs join-item rounded-lg {{ $period === '30days' ? 'btn-primary' : 'btn-ghost' }}">
-                30 Hari
-            </button>
-            <button type="button" wire:click="$set('period', 'all')" class="btn btn-xs join-item rounded-lg {{ $period === 'all' ? 'btn-primary' : 'btn-ghost' }}">
-                Semua
-            </button>
-        </div>
-
-        <select wire:model.live="paymentFilter" class="select select-bordered select-sm bg-base-100 rounded-xl">
-            <option value="all">Semua Metode Bayar</option>
-            <option value="cod">Tunai / COD</option>
-            <option value="qris">QRIS</option>
-            <option value="transfer">Transfer Bank</option>
-        </select>
-
-        <input
-            type="search"
-            wire:model.live.debounce.300ms="search"
-            placeholder="Cari kode nota / nama pembeli / no. WA..."
-            class="input input-bordered input-sm flex-1 bg-base-100 rounded-xl"
-        />
-    </div>
-
-    {{-- Ringkasan Angka --}}
-    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs">
-            <p class="text-xs text-base-content/60">Total Omzet Selesai</p>
-            <p class="text-2xl font-extrabold text-primary mt-1">Rp {{ number_format($totalRevenue, 0, ',', '.') }}</p>
-        </div>
-
-        <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs">
-            <p class="text-xs text-base-content/60">Jumlah Transaksi Selesai</p>
-            <p class="text-2xl font-extrabold text-base-content mt-1">{{ number_format($totalOrders, 0, ',', '.') }} Nota</p>
-        </div>
-
-        <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs">
-            <p class="text-xs text-base-content/60">Rata-Rata Nilai Belanja</p>
-            <p class="text-xl font-extrabold text-success mt-1">Rp {{ number_format($averageOrder, 0, ',', '.') }}</p>
+        <div class="no-scrollbar flex gap-2 overflow-x-auto">
+            @foreach (['all' => 'Semua metode'] + $payLabels as $key => $label)
+                <button type="button" wire:click="$set('paymentFilter', '{{ $key }}')" class="shop-chip {{ $paymentFilter === $key ? 'shop-chip-active' : '' }}">{{ $label }}</button>
+            @endforeach
         </div>
     </div>
 
-    {{-- Rincian per Metode Pembayaran --}}
-    <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-2.5">
-        <h2 class="font-bold text-sm">Rincian Metode Pembayaran</h2>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            @forelse ($paymentBreakdown as $pm)
-                <div wire:key="pm-{{ $pm->payment_method }}" class="p-3 rounded-xl bg-base-200/70 flex items-center justify-between">
-                    <div>
-                        <p class="font-bold text-xs uppercase">{{ $pm->payment_method }}</p>
-                        <p class="text-[11px] text-base-content/60">{{ $pm->total_orders }} transaksi</p>
-                    </div>
-                    <p class="font-extrabold text-sm text-primary">Rp {{ number_format($pm->revenue, 0, ',', '.') }}</p>
+    <div class="space-y-3" wire:loading.class="opacity-50" wire:target="period, paymentFilter, search">
+        {{-- Ringkasan --}}
+        <section class="rounded-2xl bg-primary p-5 text-primary-content">
+            <p class="text-[13px] opacity-85">Omzet pesanan selesai</p>
+            <p class="mt-1 text-3xl font-extrabold tracking-tight">{{ $rp($totalRevenue) }}</p>
+            <div class="mt-4 grid grid-cols-2 gap-3 border-t border-white/25 pt-3">
+                <div>
+                    <p class="text-xs opacity-80">Transaksi</p>
+                    <p class="text-base font-extrabold">{{ number_format($totalOrders, 0, ',', '.') }} nota</p>
                 </div>
-            @empty
-                <p class="text-xs text-base-content/60 col-span-3">Belum ada transaksi selesai pada periode ini.</p>
-            @endforelse
-        </div>
-    </div>
-
-    {{-- Log Detail Transaksi Lengkap (Sebagai Alat Bukti) --}}
-    <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-3">
-        <div class="flex items-center justify-between">
-            <div>
-                <h2 class="font-bold text-sm">Log Detail Transaksi Lengkap (Alat Bukti)</h2>
-                <p class="text-[11px] text-base-content/60">Menampilkan waktu lengkap, identitas pembeli, rincian item, catatan, & bukti bayar</p>
+                <div>
+                    <p class="text-xs opacity-80">Rata-rata belanja</p>
+                    <p class="text-base font-extrabold">{{ $rp($averageOrder) }}</p>
+                </div>
             </div>
-            <span class="badge badge-sm badge-ghost font-semibold">{{ $detailedTransactions->total() }} Nota</span>
+        </section>
+
+        <button type="button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv" class="shop-btn shop-btn-outline w-full sm:w-auto">
+            <x-shop.icon name="download" /> Unduh CSV
+        </button>
+
+        <div class="grid items-start gap-3 lg:grid-cols-2">
+            {{-- Metode bayar --}}
+            <section class="shop-card">
+                <h2 class="shop-title">Metode pembayaran</h2>
+                <div class="mt-3 space-y-3">
+                    @forelse ($paymentBreakdown as $pm)
+                        <div wire:key="pm-{{ $pm->payment_method }}">
+                            <div class="flex justify-between gap-3 text-[13px]">
+                                <span class="font-bold">{{ $payLabels[$pm->payment_method] ?? $pm->payment_method }} <span class="font-normal text-base-content/55">{{ $pm->total_orders }} transaksi</span></span>
+                                <span class="font-extrabold">{{ $rp($pm->revenue) }}</span>
+                            </div>
+                            <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-base-200">
+                                <div class="h-full rounded-full bg-accent" style="width: {{ $totalRevenue > 0 ? round($pm->revenue / $totalRevenue * 100) : 0 }}%"></div>
+                            </div>
+                        </div>
+                    @empty
+                        <p class="text-[13px] text-base-content/55">Belum ada transaksi selesai pada periode ini.</p>
+                    @endforelse
+                </div>
+            </section>
+
+            {{-- Produk terlaris --}}
+            <section class="shop-card">
+                <h2 class="shop-title">Produk terlaris</h2>
+                <ol class="mt-3 space-y-3">
+                    @forelse ($topProducts as $idx => $item)
+                        <li wire:key="top-{{ $idx }}">
+                            <div class="flex justify-between gap-3 text-[13px]">
+                                <span class="min-w-0 truncate font-bold">{{ $idx + 1 }}. {{ $item->product_name_snapshot }}</span>
+                                <span class="shrink-0 font-extrabold">{{ $rp($item->total_sales) }}</span>
+                            </div>
+                            <p class="text-xs text-base-content/55">{{ number_format($item->total_qty, 0, ',', '.') }} × {{ $item->unit_name_snapshot }}</p>
+                            <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-base-200">
+                                <div class="h-full rounded-full bg-accent" style="width: {{ round($item->total_sales / $maxSales * 100) }}%"></div>
+                            </div>
+                        </li>
+                    @empty
+                        <li class="text-[13px] text-base-content/55">Belum ada data penjualan.</li>
+                    @endforelse
+                </ol>
+            </section>
         </div>
 
-        <div class="space-y-3">
+        {{-- Log transaksi (alat bukti) --}}
+        <section class="space-y-2">
+            <div class="flex items-baseline justify-between gap-3 px-1 pt-2">
+                <h2 class="shop-title">Bukti transaksi</h2>
+                <span class="text-xs text-base-content/55">{{ $detailedTransactions->total() }} nota</span>
+            </div>
+
+            <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent">
+                <span class="sr-only">Cari transaksi</span>
+                <x-shop.icon name="search" class="text-base-content/50" />
+                <input type="search" wire:model.live.debounce.300ms="search" placeholder="Kode nota, nama, atau nomor WA" class="min-w-0 flex-1 bg-transparent text-base outline-none">
+            </label>
+
             @forelse ($detailedTransactions as $trx)
-                <div wire:key="trx-log-{{ $trx->id }}" class="p-3.5 rounded-2xl bg-base-200/50 border border-base-300/80 space-y-2 text-xs">
-                    <div class="flex flex-wrap items-start justify-between gap-2 border-b border-base-300/70 pb-2">
-                        <div>
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <span class="font-extrabold text-sm text-primary font-mono">{{ $trx->order_code }}</span>
-                                <span class="badge badge-xs badge-outline uppercase font-bold">{{ $trx->payment_method }}</span>
-                                <span class="badge badge-xs badge-success font-bold">{{ strtoupper($trx->payment_status) }}</span>
-                            </div>
-                            <p class="font-bold text-xs text-base-content mt-1">
-                                👤 {{ $trx->customer_name }} · <span class="font-mono">{{ $trx->customer_phone }}</span>
-                            </p>
-                        </div>
+                <details wire:key="trx-log-{{ $trx->id }}" wire:ignore.self class="group rounded-2xl border border-base-300 bg-base-100">
+                    <summary class="flex cursor-pointer list-none items-center gap-3 p-4">
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate text-sm font-bold">{{ $trx->customer_name }}</span>
+                            <span class="block truncate text-xs text-base-content/55">{{ $trx->order_code }}, {{ $trx->updated_at->timezone('Asia/Jakarta')->format('d M, H:i') }}</span>
+                        </span>
+                        <span class="text-right">
+                            <span class="block text-sm font-extrabold">{{ $rp($trx->total_amount) }}</span>
+                            <span class="block text-xs text-base-content/55">{{ $payLabels[$trx->payment_method] ?? $trx->payment_method }}</span>
+                        </span>
+                        <x-shop.icon name="chevron" class="size-4 text-base-content/40 transition group-open:rotate-90" />
+                    </summary>
 
-                        <div class="text-right">
-                            <p class="font-extrabold text-sm text-primary">Rp {{ number_format($trx->total_amount, 0, ',', '.') }}</p>
-                            @if ($trx->payment_proof_path)
-                                <button
-                                    type="button"
-                                    wire:click="$set('previewProofUrl', '/storage/{{ ltrim($trx->payment_proof_path, '/') }}')"
-                                    class="btn btn-xs btn-outline btn-info rounded-lg mt-1"
-                                >
-                                    🖼️ Bukti Transfer
-                                </button>
-                            @endif
-                        </div>
-                    </div>
+                    <div class="space-y-3 border-t border-base-300 p-4 text-[13px]">
+                        <dl class="grid gap-1.5 sm:grid-cols-2">
+                            @foreach ([
+                                'Nomor WA' => $trx->customer_phone,
+                                'Status bayar' => $trx->payment_status === 'paid' ? 'Lunas' : $trx->payment_status,
+                                'Pesan masuk' => $trx->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i:s') . ' WIB',
+                                'Selesai diambil' => $trx->updated_at->timezone('Asia/Jakarta')->format('d M Y, H:i:s') . ' WIB',
+                                'Jadwal ambil' => $trx->pickup_time_slot,
+                            ] as $label => $value)
+                                <div class="flex justify-between gap-3 sm:block">
+                                    <dt class="text-xs text-base-content/55">{{ $label }}</dt>
+                                    <dd class="text-right font-semibold sm:text-left">{{ $value }}</dd>
+                                </div>
+                            @endforeach
+                        </dl>
 
-                    {{-- Jejak Waktu Lengkap --}}
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-1 text-[11px] text-base-content/75">
-                        <p>🕒 Pesan Masuk: <strong>{{ $trx->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i:s') }} WIB</strong></p>
-                        <p>✅ Selesai Diambil: <strong>{{ $trx->updated_at->timezone('Asia/Jakarta')->format('d M Y, H:i:s') }} WIB</strong></p>
-                        <p>📦 Jadwal Ambil: <strong>{{ $trx->pickup_time_slot }}</strong></p>
-                    </div>
-
-                    {{-- Rincian Item --}}
-                    <div class="bg-base-100 p-2.5 rounded-xl space-y-1">
-                        @foreach ($trx->items as $item)
-                            <div class="flex justify-between gap-2">
-                                <span>
-                                    <strong>{{ $item->qty }}x</strong> {{ $item->product_name_snapshot }}
-                                    <span class="text-base-content/60">({{ $item->unit_name_snapshot }} @ Rp {{ number_format($item->unit_price, 0, ',', '.') }})</span>
-                                </span>
-                                <span class="font-semibold shrink-0">Rp {{ number_format($item->subtotal, 0, ',', '.') }}</span>
-                            </div>
-                        @endforeach
+                        <ul class="divide-y divide-base-300 border-t border-base-300">
+                            @foreach ($trx->items as $item)
+                                <li class="flex justify-between gap-3 py-2">
+                                    <span><strong>{{ $item->qty }} ×</strong> {{ $item->product_name_snapshot }} <span class="text-base-content/55">({{ $item->unit_name_snapshot }}, {{ $rp($item->unit_price) }})</span></span>
+                                    <span class="shrink-0 font-semibold">{{ $rp($item->subtotal) }}</span>
+                                </li>
+                            @endforeach
+                        </ul>
 
                         @if ($trx->notes)
-                            <p class="text-[11px] text-warning-content bg-warning/20 px-2 py-1 rounded mt-1">
-                                Catatan Pembeli: <strong>{{ $trx->notes }}</strong>
-                            </p>
+                            <p class="rounded-xl bg-warning/15 px-3 py-2 text-warning-content">Catatan: {{ $trx->notes }}</p>
+                        @endif
+
+                        @if ($trx->payment_proof_path)
+                            <button type="button" wire:click="$set('previewProofUrl', '/storage/{{ ltrim($trx->payment_proof_path, '/') }}')" class="shop-btn shop-btn-quiet w-full">
+                                <x-shop.icon name="image" /> Lihat bukti bayar
+                            </button>
                         @endif
                     </div>
-                </div>
+                </details>
             @empty
-                <p class="text-xs text-base-content/60 text-center py-6">Tidak ada data transaksi pada filter ini.</p>
+                <x-admin.empty icon="chart" title="Tidak ada transaksi" text="Ubah periode, metode bayar, atau kata kunci." />
             @endforelse
-        </div>
 
-        <div class="pt-2">
-            {{ $detailedTransactions->links() }}
-        </div>
+            {{ $detailedTransactions->links('components.admin.pagination') }}
+        </section>
     </div>
 
-    {{-- Top 10 Produk Terlaris --}}
-    <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-2.5">
-        <h2 class="font-bold text-sm">10 Produk Terlaris</h2>
-
-        <div class="divide-y divide-base-200 text-xs">
-            @forelse ($topProducts as $idx => $item)
-                <div wire:key="top-{{ $idx }}" class="py-2.5 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2.5 min-w-0">
-                        <span class="badge badge-sm badge-ghost font-bold">{{ $idx + 1 }}</span>
-                        <div class="truncate">
-                            <p class="font-bold truncate">{{ $item->product_name_snapshot }}</p>
-                            <p class="text-base-content/60">Terjual {{ number_format($item->total_qty, 0, ',', '.') }} {{ $item->unit_name_snapshot }}</p>
-                        </div>
-                    </div>
-                    <span class="font-extrabold text-primary shrink-0">Rp {{ number_format($item->total_sales, 0, ',', '.') }}</span>
-                </div>
-            @empty
-                <p class="text-xs text-base-content/60 py-4 text-center">Belum ada data penjualan barang.</p>
-            @endforelse
-        </div>
-    </div>
-
-    {{-- Modal Lightbox Bukti Transfer --}}
     @if ($previewProofUrl)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" wire:click="$set('previewProofUrl', null)">
-            <div class="bg-base-100 p-4 rounded-2xl max-w-md w-full space-y-3" wire:click.stop>
-                <div class="flex justify-between items-center">
-                    <h3 class="font-bold text-sm">Arsip Bukti Transfer Pembeli</h3>
-                    <button type="button" wire:click="$set('previewProofUrl', null)" class="btn btn-xs btn-circle btn-ghost">✕</button>
-                </div>
-                <img src="{{ $previewProofUrl }}" alt="Bukti Bayar" class="w-full max-h-[70vh] object-contain rounded-xl border border-base-300">
-            </div>
-        </div>
+        <x-admin.modal title="Arsip bukti bayar" close="$set('previewProofUrl', null)">
+            <img src="{{ $previewProofUrl }}" alt="Bukti bayar" class="mx-auto max-h-[65dvh] w-full object-contain">
+        </x-admin.modal>
     @endif
 </div>

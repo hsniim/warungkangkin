@@ -1,29 +1,13 @@
-<div class="space-y-4">
-    <div>
-        <h1 class="font-bold text-lg">QRIS & Rekening Bank</h1>
-        <p class="text-xs text-base-content/60">Atur dan edit tujuan pembayaran non-tunai untuk pelanggan</p>
-    </div>
-
-    {{-- 1. Pengaturan QRIS --}}
-    <div class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
-        <div class="flex items-center justify-between">
-            <h2 class="font-bold text-sm">1. Kode QRIS Warung Kangkin</h2>
-            <label class="flex items-center gap-2 text-xs cursor-pointer">
-                <span class="font-medium">{{ $qrisActive ? 'Aktif' : 'Nonaktif' }}</span>
-                <input type="checkbox" wire:model="qrisActive" class="toggle toggle-primary toggle-xs" />
+<div class="grid items-start gap-3 lg:grid-cols-2">
+    {{-- QRIS --}}
+    <section class="shop-card space-y-4" x-data="{ on: @js($qrisActive) }">
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="shop-title">QRIS</h2>
+            <label class="flex cursor-pointer items-center gap-2 text-[13px] font-semibold">
+                <span x-text="on ? 'Aktif' : 'Nonaktif'">{{ $qrisActive ? 'Aktif' : 'Nonaktif' }}</span>
+                <input type="checkbox" wire:model="qrisActive" x-model="on" class="toggle toggle-primary">
             </label>
         </div>
-
-        @if ($qrisAccount && $qrisAccount->qr_image_path)
-            <div class="p-3 bg-base-200/60 rounded-xl text-center space-y-1.5">
-                <img
-                    src="/storage/{{ ltrim($qrisAccount->qr_image_path, '/') }}"
-                    alt="QRIS Warung Kangkin"
-                    class="w-48 mx-auto rounded-xl border border-base-300 bg-white"
-                >
-                <p class="text-xs text-base-content/70">a.n. <strong>{{ $qrisAccount->account_holder }}</strong></p>
-            </div>
-        @endif
 
         <form
             wire:submit="saveQris"
@@ -41,107 +25,97 @@
                     });
                 }
             }"
-            class="space-y-2.5"
+            class="space-y-4"
         >
-            <div>
-                <label class="label py-0.5 text-xs font-semibold">Nama Merchant / Pemilik QRIS</label>
-                <input type="text" wire:model="qrisHolder" class="input input-bordered input-sm w-full rounded-xl" />
-            </div>
+            <label class="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-base-content/20 p-4 text-center has-focus-visible:border-accent">
+                @if ($qrisImage)
+                    <img src="{{ $qrisImage->temporaryUrl() }}" alt="Pratinjau QRIS baru" class="max-h-56 bg-white object-contain">
+                    <span class="text-xs font-semibold text-info">Belum disimpan. Ketuk untuk ganti.</span>
+                @elseif ($qrisAccount?->qr_image_path)
+                    <img src="/storage/{{ ltrim($qrisAccount->qr_image_path, '/') }}" alt="QRIS saat ini" class="max-h-56 bg-white object-contain">
+                    <span class="text-xs font-semibold text-primary">Ketuk untuk ganti gambar</span>
+                @else
+                    <x-shop.icon name="qr" class="size-10 text-primary" />
+                    <span class="text-[13px] font-bold">Pilih gambar QRIS</span>
+                    <span class="text-xs text-base-content/55">QRIS baru tampil ke pembeli setelah disimpan</span>
+                @endif
+                <input type="file" x-on:change="handleQrisFile($event)" accept="image/*" class="sr-only">
+            </label>
+            <p x-cloak x-show="compressing" class="text-xs text-info">Mengoptimalkan gambar...</p>
+            @error('qrisImage') <p class="shop-error" data-error>{{ $message }}</p> @enderror
 
             <div>
-                <label class="label py-0.5 text-xs font-semibold">
-                    {{ $qrisAccount?->qr_image_path ? 'Ganti Gambar QRIS (Opsional)' : 'Upload Gambar QRIS' }}
-                </label>
-                <input type="file" x-on:change="handleQrisFile($event)" accept="image/*" class="file-input file-input-bordered file-input-sm w-full rounded-xl" />
-                <p x-show="compressing" style="display: none;" class="text-xs text-info mt-1">Mengoptimalkan gambar QRIS...</p>
-                @error('qrisImage') <p class="text-error text-xs mt-1">{{ $message }}</p> @enderror
+                <label for="qrisHolder" class="shop-label">Nama merchant / pemilik</label>
+                <input id="qrisHolder" type="text" wire:model="qrisHolder" class="shop-input">
+                @error('qrisHolder') <p class="shop-error" data-error>{{ $message }}</p> @enderror
             </div>
 
-            <button type="submit" wire:loading.attr="disabled" x-bind:disabled="compressing" class="btn btn-primary btn-sm w-full rounded-xl font-bold">
-                Simpan Pengaturan QRIS
-            </button>
+            <button type="submit" wire:loading.attr="disabled" x-bind:disabled="compressing" class="shop-btn shop-btn-primary w-full">Simpan QRIS</button>
         </form>
-    </div>
+    </section>
 
-    {{-- 2. Pengaturan & Edit Rekening Transfer Bank --}}
-    <div class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
-        <h2 class="font-bold text-sm">2. Rekening Transfer Bank</h2>
+    {{-- Rekening bank --}}
+    <section class="shop-card space-y-3" x-data="{ remove: null }">
+        <h2 class="shop-title">Rekening transfer</h2>
 
-        <div class="space-y-2.5">
-            @foreach ($bankAccounts as $bank)
-                <div wire:key="bank-{{ $bank->id }}" class="p-3 rounded-xl bg-base-200/60 border border-base-300 space-y-2">
-                    @if ($editingBankId === $bank->id)
-                        {{-- Form Edit Rekening Inline --}}
-                        <form wire:submit="updateBankAccount" class="space-y-2">
-                            <p class="text-xs font-bold text-primary">Edit Rekening</p>
-                            <div class="grid grid-cols-2 gap-2">
-                                <input type="text" wire:model="editBankName" placeholder="Nama Bank" class="input input-bordered input-xs bg-base-100 rounded-lg h-8" />
-                                <input type="text" wire:model="editAccountNumber" placeholder="No. Rekening" class="input input-bordered input-xs bg-base-100 rounded-lg h-8" />
-                            </div>
-                            <input type="text" wire:model="editAccountHolder" placeholder="Atas Nama" class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8" />
-                            <div class="flex gap-2 justify-end">
-                                <button type="button" wire:click="cancelEditBank" class="btn btn-xs btn-ghost">Batal</button>
-                                <button type="submit" class="btn btn-xs btn-primary rounded-lg font-bold">Simpan Perubahan</button>
-                            </div>
-                        </form>
-                    @else
-                        <div class="flex items-start justify-between gap-2">
-                            <div>
-                                <div class="flex items-center gap-2">
-                                    <span class="font-bold text-sm">{{ $bank->provider_name }}</span>
-                                    <span class="badge badge-xs {{ $bank->is_active ? 'badge-success' : 'badge-ghost' }}">
-                                        {{ $bank->is_active ? 'Aktif' : 'Nonaktif' }}
-                                    </span>
-                                </div>
-                                <p class="font-mono text-sm font-semibold mt-0.5">{{ $bank->account_number }}</p>
-                                <p class="text-xs text-base-content/60">a.n. {{ $bank->account_holder }}</p>
-                            </div>
-
-                            <div class="flex flex-wrap items-center gap-1 justify-end">
-                                <button
-                                    type="button"
-                                    wire:click="startEditBank({{ $bank->id }})"
-                                    class="btn btn-xs bg-base-100 border-base-300 rounded-lg"
-                                >
-                                    ✏️ Edit
-                                </button>
-                                <button
-                                    type="button"
-                                    wire:click="toggleAccount({{ $bank->id }})"
-                                    class="btn btn-xs {{ $bank->is_active ? 'btn-ghost text-warning' : 'btn-outline btn-success' }}"
-                                >
-                                    {{ $bank->is_active ? 'Nonaktifkan' : 'Aktifkan' }}
-                                </button>
-                                <button
-                                    type="button"
-                                    wire:click="deleteBankAccount({{ $bank->id }})"
-                                    wire:confirm="Hapus rekening {{ $bank->provider_name }} ({{ $bank->account_number }})?"
-                                    class="btn btn-xs btn-ghost text-error"
-                                >
-                                    Hapus
-                                </button>
-                            </div>
+        @forelse ($bankAccounts as $bank)
+            <div wire:key="bank-{{ $bank->id }}" class="rounded-2xl border border-base-300 p-3">
+                @if ($editingBankId === $bank->id)
+                    <form wire:submit="updateBankAccount" class="space-y-2.5">
+                        <input type="text" wire:model="editBankName" placeholder="Nama bank" aria-label="Nama bank" class="shop-input">
+                        <input type="text" inputmode="numeric" wire:model="editAccountNumber" placeholder="Nomor rekening" aria-label="Nomor rekening" class="shop-input">
+                        <input type="text" wire:model="editAccountHolder" placeholder="Atas nama" aria-label="Atas nama" class="shop-input">
+                        @foreach (['editBankName', 'editAccountNumber', 'editAccountHolder'] as $field)
+                            @error($field) <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                        @endforeach
+                        <div class="flex gap-2">
+                            <button type="button" wire:click="cancelEditBank" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">Batal</button>
+                            <button type="submit" class="shop-btn shop-btn-primary shop-btn-sm flex-1">Simpan</button>
                         </div>
-                    @endif
-                </div>
-            @endforeach
-        </div>
+                    </form>
+                @else
+                    <div class="flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="text-xs font-bold">{{ $bank->provider_name }}</p>
+                            <p class="text-lg font-extrabold tabular-nums tracking-wide">{{ $bank->account_number }}</p>
+                            <p class="text-xs text-base-content/55">a.n. {{ $bank->account_holder }}</p>
+                        </div>
+                        <label class="flex cursor-pointer flex-col items-end gap-1 text-[11px] font-semibold">
+                            <input type="checkbox" wire:click="toggleAccount({{ $bank->id }})" @checked($bank->is_active) class="toggle toggle-primary toggle-sm">
+                            {{ $bank->is_active ? 'Aktif' : 'Nonaktif' }}
+                        </label>
+                    </div>
+                    <div class="mt-2 flex gap-2">
+                        <button type="button" wire:click="startEditBank({{ $bank->id }})" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">
+                            <x-shop.icon name="edit" class="size-4" /> Ubah
+                        </button>
+                        <button type="button" x-on:click="remove = {{ $bank->id }}" x-show="remove !== {{ $bank->id }}" class="shop-btn shop-btn-sm text-error">Hapus</button>
+                    </div>
 
-        <form wire:submit="addBankAccount" class="pt-3 border-t border-base-200 space-y-2.5">
-            <p class="text-xs font-bold text-base-content/80">+ Tambah Rekening Baru</p>
-
-            <div class="grid grid-cols-2 gap-2">
-                <input type="text" wire:model="bankName" placeholder="Bank (BCA / BRI)" class="input input-bordered input-sm rounded-xl" />
-                <input type="text" wire:model="accountNumber" placeholder="Nomor Rekening" class="input input-bordered input-sm rounded-xl" />
+                    <div x-cloak x-show="remove === {{ $bank->id }}" class="mt-2 rounded-xl bg-error/8 p-3">
+                        <p class="text-[13px] font-semibold">Hapus rekening {{ $bank->provider_name }} {{ $bank->account_number }}?</p>
+                        <div class="mt-2 flex gap-2">
+                            <button type="button" x-on:click="remove = null" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">Tidak jadi</button>
+                            <button type="button" wire:click="deleteBankAccount({{ $bank->id }})" class="shop-btn shop-btn-sm flex-1 bg-error text-error-content">Ya, hapus</button>
+                        </div>
+                    </div>
+                @endif
             </div>
-            @error('bankName') <p class="text-error text-xs">{{ $message }}</p> @enderror
-            @error('accountNumber') <p class="text-error text-xs">{{ $message }}</p> @enderror
+        @empty
+            <p class="text-[13px] text-base-content/55">Belum ada rekening. Tambahkan agar pembeli bisa bayar lewat transfer.</p>
+        @endforelse
 
-            <input type="text" wire:model="accountHolder" placeholder="Nama Pemilik Rekening" class="input input-bordered input-sm w-full rounded-xl" />
-
-            <button type="submit" class="btn btn-outline btn-primary btn-sm w-full rounded-xl font-bold">
-                Tambah Rekening
+        <form wire:submit="addBankAccount" class="space-y-2.5 border-t border-base-300 pt-3">
+            <p class="text-[13px] font-bold">Tambah rekening</p>
+            <input type="text" wire:model="bankName" placeholder="Bank, misal BCA" aria-label="Nama bank" class="shop-input">
+            @error('bankName') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+            <input type="text" inputmode="numeric" wire:model="accountNumber" placeholder="Nomor rekening" aria-label="Nomor rekening" class="shop-input">
+            @error('accountNumber') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+            <input type="text" wire:model="accountHolder" placeholder="Nama pemilik rekening" aria-label="Nama pemilik rekening" class="shop-input">
+            @error('accountHolder') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+            <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-outline w-full">
+                <x-shop.icon name="plus" /> Tambah rekening
             </button>
         </form>
-    </div>
+    </section>
 </div>

@@ -1,16 +1,12 @@
 @import 'tailwindcss';
 @plugin "daisyui" {
-    themes: emerald --default;
+    themes: false;
 }
 
-/*
- * Tema sisi pembeli: palet Gojek (Asphalt).
- * Dipasang lewat data-theme="kangkin" pada <body> layout pembeli,
- * sehingga panel admin tetap memakai tema "emerald" seperti semula.
- */
+/* Tema warung: palet Gojek (Asphalt), dipakai pembeli dan admin */
 @plugin "daisyui/theme" {
     name: "kangkin";
-    default: false;
+    default: true;
     color-scheme: light;
 
     --color-base-100: #ffffff;
@@ -96,6 +92,10 @@
         @apply bg-base-100 px-4 py-4 sm:rounded-2xl;
     }
 
+    .shop-card {
+        @apply rounded-2xl border border-base-300 bg-base-100 p-4;
+    }
+
     .shop-title {
         @apply text-[15px] font-extrabold leading-snug;
     }
@@ -104,6 +104,22 @@
     .shop-input {
         @apply w-full h-12 rounded-xl border border-base-300 bg-base-100 px-3.5 text-base outline-none transition-colors;
         @apply placeholder:text-base-content/40 focus:border-accent focus:ring-2 focus:ring-accent/20;
+    }
+
+    textarea.shop-input {
+        @apply h-auto py-3;
+    }
+
+    select.shop-input {
+        @apply cursor-pointer;
+    }
+
+    .shop-pill {
+        @apply inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold;
+    }
+
+    .shop-iconbtn {
+        @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition active:bg-base-200;
     }
 
     .shop-label {
