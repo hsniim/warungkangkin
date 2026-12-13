@@ -72,6 +72,21 @@
                 >
                     ⚙️ Info Warung
                 </a>
+
+                @php
+                    $flaggedReviewsCount = \App\Models\Review::where('moderation_status', 'flagged')->count();
+                @endphp
+
+                <a href="{{ route('admin.customers') }}" wire:navigate class="btn btn-xs rounded-xl {{ request()->routeIs('admin.customers') ? 'btn-primary font-bold' : 'btn-ghost' }}">
+                    👥 Pelanggan
+                </a>
+
+                <a href="{{ route('admin.reviews') }}" wire:navigate class="btn btn-xs rounded-xl {{ request()->routeIs('admin.reviews') ? 'btn-primary font-bold' : 'btn-ghost' }} relative">
+                    ⭐ Ulasan
+                    @if ($flaggedReviewsCount > 0)
+                        <span class="badge badge-warning badge-xs font-extrabold">{{ $flaggedReviewsCount }}</span>
+                    @endif
+                </a>
             </div>
         </div>
     </header>
