@@ -3,181 +3,151 @@
 namespace App\Livewire\Admin;
 
 use App\Models\Order;
-use App\Models\OrderItem;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
+use Livewire\WithPagination;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
-#[Layout('layouts.admin')]
+#[Layout('components.layouts.admin')]
 class SalesReport extends Component
 {
-      public string $period = 'month'; // today, week, month, year, custom_month
-      public string $selectedMonth = '';
-      public int $selectedYear = 0;
+      use WithPagination;
 
-      public function mount(): void
+      public string $period = 'today'; // today, 7days, 30days, all
+      public string $search = '';
+      public string $paymentFilter = 'all';
+      public ?string $previewProofUrl = null;
+
+      public function updatedSearch(): void
       {
-            $nowWib = Carbon::now('Asia/Jakarta');
-            $this->selectedMonth = $nowWib->format('Y-m');
-            $this->selectedYear = (int) $nowWib->format('Y');
+            $this->resetPage();
       }
 
-      public function setPeriod(string $period): void
+      public function updatedPeriod(): void
       {
-            $this->period = $period;
+            $this->resetPage();
       }
 
-      private function getDateRange(): array
+      public function updatedPaymentFilter(): void
       {
-            $nowWib = Carbon::now('Asia/Jakarta');
-
-            return match ($this->period) {
-                  'today' => [
-                        'start' => $nowWib->copy()->startOfDay(),
-                        'end' => $nowWib->copy()->endOfDay(),
-                        'label' => 'Hari Ini (' . $nowWib->format('d M Y') . ')',
-                        'group_by' => 'day',
-                  ],
-                  'week' => [
-                        'start' => $nowWib->copy()->subDays(6)->startOfDay(),
-                        'end' => $nowWib->copy()->endOfDay(),
-                        'label' => '7 Hari Terakhir',
-                        'group_by' => 'day',
-                  ],
-                  'year' => [
-                        'start' => Carbon::create($this->selectedYear, 1, 1, 0, 0, 0, 'Asia/Jakarta')->startOfYear(),
-                        'end' => Carbon::create($this->selectedYear, 12, 31, 23, 59, 59, 'Asia/Jakarta')->endOfYear(),
-                        'label' => 'Tahun ' . $this->selectedYear,
-                        'group_by' => 'month',
-                  ],
-                  'custom_month' => (function () use ($nowWib) {
-                        $parsed = preg_match('/^\d{4}-\d{2}$/', $this->selectedMonth)
-                              ? Carbon::createFromFormat('Y-m', $this->selectedMonth, 'Asia/Jakarta')
-                              : $nowWib->copy();
-
-                        return [
-                              'start' => $parsed->copy()->startOfMonth(),
-                              'end' => $parsed->copy()->endOfMonth(),
-                              'label' => 'Bulan ' . $parsed->translatedFormat('F Y'),
-                              'group_by' => 'day',
-                        ];
-                  })(),
-                  default => [
-                        'start' => $nowWib->copy()->startOfMonth(),
-                        'end' => $nowWib->copy()->endOfMonth(),
-                        'label' => 'Bulan Ini (' . $nowWib->format('M Y') . ')',
-                        'group_by' => 'day',
-                  ],
-            };
+            $this->resetPage();
       }
 
-      public function exportCsv()
+      public function exportCsv(): StreamedResponse
       {
-            $range = $this->getDateRange();
-            $startUtc = $range['start']->copy()->utc();
-            $endUtc = $range['end']->copy()->utc();
-
-            $orders = Order::with('items')
-                  ->where('order_status', 'completed')
-                  ->whereBetween('updated_at', [$startUtc, $endUtc])
-                  ->orderBy('updated_at')
+            $orders = $this->baseCompletedOrdersQuery()
+                  ->with('items')
+                  ->latest('updated_at')
                   ->get();
 
-            $filename = 'laporan-warungkangkin-' . $range['start']->format('Ymd') . '-' . $range['end']->format('Ymd') . '.csv';
+            $filename = 'laporan-bukti-penjualan-' . $this->period . '-' . now('Asia/Jakarta')->format('Ymd-His') . '.csv';
 
             return response()->streamDownload(function () use ($orders) {
-                  $out = fopen('php://output', 'w');
-                  // BOM UTF-8 agar rapi saat dibuka di Microsoft Excel
-                  fwrite($out, "\xEF\xBB\xBF");
-                  fputcsv($out, ['Kode Nota', 'Tanggal Selesai (WIB)', 'Nama Pembeli', 'No WA', 'Metode Bayar', 'Rincian Barang', 'Total (Rp)']);
+                  $handle = fopen('php://output', 'w');
+                  // Tambahkan BOM UTF-8 agar Excel langsung terbaca rapi
+                  fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
+                  fputcsv($handle, [
+                        'Kode Nota',
+                        'Waktu Pesan (WIB)',
+                        'Waktu Selesai Diambil (WIB)',
+                        'Nama Pembeli',
+                        'Nomor WhatsApp',
+                        'Slot Pengambilan',
+                        'Metode Pembayaran',
+                        'Status Bayar',
+                        'Rincian Barang',
+                        'Catatan Pembeli',
+                        'Total Nominal (Rp)',
+                        'Lampiran Bukti Bayar',
+                  ]);
 
                   foreach ($orders as $order) {
-                        $itemsText = $order->items->map(fn($i) => "{$i->qty}x {$i->product_name_snapshot} ({$i->unit_name_snapshot})")->implode('; ');
-                        fputcsv($out, [
+                        $itemsText = $order->items->map(function ($item) {
+                              return "{$item->qty}x {$item->product_name_snapshot} ({$item->unit_name_snapshot} @ Rp " . number_format($item->unit_price, 0, ',', '.') . ')';
+                        })->implode(' | ');
+
+                        fputcsv($handle, [
                               $order->order_code,
-                              $order->updated_at->timezone('Asia/Jakarta')->format('Y-m-d H:i'),
+                              $order->created_at->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+                              $order->updated_at->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
                               $order->customer_name,
                               $order->customer_phone,
+                              $order->pickup_time_slot,
                               strtoupper($order->payment_method),
+                              strtoupper($order->payment_status),
                               $itemsText,
+                              $order->notes ?? '-',
                               (int) $order->total_amount,
+                              $order->payment_proof_path ? url('/storage/' . ltrim($order->payment_proof_path, '/')) : 'Tunai / Tanpa Lampiran',
                         ]);
                   }
 
-                  fclose($out);
+                  fclose($handle);
             }, $filename, [
                   'Content-Type' => 'text/csv; charset=UTF-8',
             ]);
       }
 
+      private function baseCompletedOrdersQuery()
+      {
+            $now = now('Asia/Jakarta');
+
+            return Order::where('order_status', 'completed')
+                  ->when($this->period === 'today', fn($q) => $q->whereDate('updated_at', $now->toDateString()))
+                  ->when($this->period === '7days', fn($q) => $q->where('updated_at', '>=', $now->copy()->subDays(6)->startOfDay()))
+                  ->when($this->period === '30days', fn($q) => $q->where('updated_at', '>=', $now->copy()->subDays(29)->startOfDay()))
+                  ->when($this->paymentFilter !== 'all', fn($q) => $q->where('payment_method', $this->paymentFilter))
+                  ->when(trim($this->search) !== '', function ($q) {
+                        $term = '%' . trim($this->search) . '%';
+                        $q->where(fn($sub) => $sub->where('order_code', 'like', $term)
+                              ->orWhere('customer_name', 'like', $term)
+                              ->orWhere('customer_phone', 'like', $term));
+                  });
+      }
+
       public function render()
       {
-            $range = $this->getDateRange();
-            $startUtc = $range['start']->copy()->utc();
-            $endUtc = $range['end']->copy()->utc();
+            $baseQuery = $this->baseCompletedOrdersQuery();
 
-            $completedOrders = Order::where('order_status', 'completed')
-                  ->whereBetween('updated_at', [$startUtc, $endUtc])
-                  ->get(['id', 'order_code', 'customer_name', 'payment_method', 'total_amount', 'updated_at']);
+            $totalRevenue = (clone $baseQuery)->sum('total_amount');
+            $totalOrders = (clone $baseQuery)->count();
+            $averageOrder = $totalOrders > 0 ? ($totalRevenue / $totalOrders) : 0;
 
-            $cancelledCount = Order::where('order_status', 'cancelled')
-                  ->whereBetween('updated_at', [$startUtc, $endUtc])
-                  ->count();
+            $paymentBreakdown = (clone $baseQuery)
+                  ->select('payment_method', DB::raw('COUNT(*) as total_orders'), DB::raw('SUM(total_amount) as revenue'))
+                  ->groupBy('payment_method')
+                  ->get();
 
-            $totalOmzet = (float) $completedOrders->sum('total_amount');
-            $totalCount = $completedOrders->count();
+            $orderIdsSubquery = (clone $baseQuery)->select('id');
 
-            $summary = [
-                  'omzet' => $totalOmzet,
-                  'count' => $totalCount,
-                  'avg' => $totalCount > 0 ? ($totalOmzet / $totalCount) : 0,
-                  'cancelled' => $cancelledCount,
-                  'cod' => (float) $completedOrders->where('payment_method', 'cod')->sum('total_amount'),
-                  'qris' => (float) $completedOrders->where('payment_method', 'qris')->sum('total_amount'),
-                  'transfer' => (float) $completedOrders->where('payment_method', 'transfer')->sum('total_amount'),
-            ];
-
-            // Rincian per Tanggal atau per Bulan
-            $breakdown = $completedOrders
-                  ->groupBy(function ($ord) use ($range) {
-                        $dt = $ord->updated_at->timezone('Asia/Jakarta');
-                        return $range['group_by'] === 'month' ? $dt->format('Y-m') : $dt->format('Y-m-d');
-                  })
-                  ->map(function ($group, $key) use ($range) {
-                        $dt = $range['group_by'] === 'month'
-                              ? Carbon::createFromFormat('Y-m', $key, 'Asia/Jakarta')
-                              : Carbon::createFromFormat('Y-m-d', $key, 'Asia/Jakarta');
-
-                        return [
-                              'label' => $range['group_by'] === 'month' ? $dt->format('F Y') : $dt->format('d M Y'),
-                              'count' => $group->count(),
-                              'total' => (float) $group->sum('total_amount'),
-                        ];
-                  })
-                  ->sortKeysDesc();
-
-            // Top 10 Produk Terlaris pada Periode Ini
-            $topProducts = OrderItem::select(
-                  'product_name_snapshot',
-                  'unit_name_snapshot',
-                  DB::raw('SUM(qty) as total_qty'),
-                  DB::raw('SUM(subtotal) as total_sales')
-            )
-                  ->whereHas('order', function ($q) use ($startUtc, $endUtc) {
-                        $q->where('order_status', 'completed')
-                              ->whereBetween('updated_at', [$startUtc, $endUtc]);
-                  })
+            $topProducts = DB::table('order_items')
+                  ->whereIn('order_id', $orderIdsSubquery)
+                  ->select(
+                        'product_name_snapshot',
+                        'unit_name_snapshot',
+                        DB::raw('SUM(qty) as total_qty'),
+                        DB::raw('SUM(subtotal) as total_sales')
+                  )
                   ->groupBy('product_name_snapshot', 'unit_name_snapshot')
                   ->orderByDesc('total_sales')
                   ->limit(10)
                   ->get();
 
+            // Log Transaksi Detail Lengkap (Paginated)
+            $detailedTransactions = (clone $baseQuery)
+                  ->with('items')
+                  ->latest('updated_at')
+                  ->paginate(15);
+
             return view('livewire.admin.sales-report', [
-                  'range' => $range,
-                  'summary' => $summary,
-                  'breakdown' => $breakdown,
+                  'totalRevenue' => $totalRevenue,
+                  'totalOrders' => $totalOrders,
+                  'averageOrder' => $averageOrder,
+                  'paymentBreakdown' => $paymentBreakdown,
                   'topProducts' => $topProducts,
+                  'detailedTransactions' => $detailedTransactions,
             ]);
       }
 }
