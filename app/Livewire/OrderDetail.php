@@ -5,8 +5,10 @@ namespace App\Livewire;
 use App\Models\Order;
 use App\Models\PaymentAccount;
 use App\Models\Product;
+use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Services\CartService;
+use App\Services\ImageOptimizerService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Component;
@@ -18,13 +20,14 @@ class OrderDetail extends Component
 
       public Order $order;
       public $paymentProof = null;
+      public bool $showCancelConfirmModal = false;
 
       public function mount(Order $order): void
       {
-            $this->order = $order->load('items');
+            $this->order = $order->load('items.product');
       }
 
-      public function uploadProof(): void
+      public function uploadProof(ImageOptimizerService $imageOptimizer): void
       {
             $this->validate([
                   'paymentProof' => ['required', 'image', 'max:3072'],
@@ -34,7 +37,7 @@ class OrderDetail extends Component
                   'paymentProof.max' => 'Ukuran foto maksimal 3 MB.',
             ]);
 
-            DB::transaction(function () {
+            DB::transaction(function () use ($imageOptimizer) {
                   $freshOrder = Order::lockForUpdate()->findOrFail($this->order->id);
 
                   if ($freshOrder->order_status === 'cancelled') {
@@ -46,14 +49,14 @@ class OrderDetail extends Component
                         Storage::disk('public')->delete($freshOrder->payment_proof_path);
                   }
 
-                  $path = $this->paymentProof->store('payment-proofs', 'public');
+                  $path = $imageOptimizer->storeOptimized($this->paymentProof, 'payment-proofs', 1280, 78);
 
                   $freshOrder->update([
                         'payment_proof_path' => $path,
                         'payment_status' => 'waiting_verification',
                   ]);
 
-                  $this->order = $freshOrder->fresh('items');
+                  $this->order = $freshOrder->fresh('items.product');
                   $this->paymentProof = null;
 
                   $this->dispatch('toast', message: 'Bukti pembayaran terkirim! Menunggu konfirmasi warung.', type: 'success');
@@ -62,6 +65,8 @@ class OrderDetail extends Component
 
       public function cancelByCustomer(): void
       {
+            $this->showCancelConfirmModal = false;
+
             $result = DB::transaction(function () {
                   $freshOrder = Order::with('items')->lockForUpdate()->findOrFail($this->order->id);
 
@@ -97,7 +102,7 @@ class OrderDetail extends Component
                         'payment_status' => 'cancelled',
                   ]);
 
-                  $this->order = $freshOrder->fresh('items');
+                  $this->order = $freshOrder->fresh('items.product');
 
                   return ['ok' => true, 'msg' => 'Pesanan berhasil dibatalkan dan stok dikembalikan.'];
             });
@@ -121,13 +126,12 @@ class OrderDetail extends Component
 
       public function render()
       {
-            $this->order->refresh()->load('items');
+            $this->order->refresh()->load('items.product');
 
             $setting = StoreSetting::current();
             $qrisAccount = PaymentAccount::where('type', 'qris')->where('is_active', true)->first();
             $bankAccounts = PaymentAccount::where('type', 'transfer')->where('is_active', true)->get();
 
-            // Status utama gabungan yang mudah dipahami pembeli
             $statusDisplay = match (true) {
                   $this->order->order_status === 'cancelled' => [
                         'label' => 'Dibatalkan',
@@ -171,12 +175,18 @@ class OrderDetail extends Component
                         && $this->order->order_status === 'pending'
                         && $this->order->payment_status === 'unpaid');
 
+            // Daftar ulasan yang sudah dibuat untuk nota ini
+            $reviewedByProduct = $this->order->order_status === 'completed'
+                  ? Review::where('order_id', $this->order->id)->get()->keyBy('product_id')
+                  : collect();
+
             return view('livewire.order-detail', [
                   'storeSetting' => $setting,
                   'qrisAccount' => $qrisAccount,
                   'bankAccounts' => $bankAccounts,
                   'statusDisplay' => $statusDisplay,
                   'canSelfCancel' => $canSelfCancel,
+                  'reviewedByProduct' => $reviewedByProduct,
             ]);
       }
 }

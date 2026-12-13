@@ -16,6 +16,49 @@
         </span>
     </div>
 
+    {{-- Ajakan Halus Mengisi Ulasan Bintang 5 Setelah Barang Diambil --}}
+    @if ($order->order_status === 'completed')
+        <div class="bg-warning/10 border border-warning/40 p-4 rounded-2xl space-y-2.5">
+            <div class="flex items-start gap-2.5">
+                <span class="text-2xl leading-none">⭐</span>
+                <div>
+                    <p class="font-bold text-sm text-base-content">Puas dengan belanjaan Anda?</p>
+                    <p class="text-xs text-base-content/75 mt-0.5">
+                        Yuk bantu warga sekitar dengan memberikan ulasan bintang 5 dan foto barang yang baru diambil!
+                    </p>
+                </div>
+            </div>
+
+            <div class="space-y-1.5 pt-1">
+                @foreach ($order->items->unique('product_id') as $revItem)
+                    @if ($revItem->product && $revItem->product->is_active)
+                        @php $existingRev = $reviewedByProduct->get($revItem->product_id); @endphp
+                        <div class="bg-base-100 px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs">
+                            <span class="font-semibold truncate">{{ $revItem->product_name_snapshot }}</span>
+                            @if ($existingRev)
+                                <a
+                                    href="{{ route('products.show', ['product' => $revItem->product->slug, 'review_order' => $order->order_code]) }}#ulasan"
+                                    wire:navigate
+                                    class="badge badge-xs badge-success font-semibold shrink-0 py-2.5 px-2.5"
+                                >
+                                    ✓ Diulas ({{ $existingRev->rating }}★)
+                                </a>
+                            @else
+                                <a
+                                    href="{{ route('products.show', ['product' => $revItem->product->slug, 'review_order' => $order->order_code]) }}#ulasan"
+                                    wire:navigate
+                                    class="btn btn-xs btn-warning font-bold rounded-lg shrink-0"
+                                >
+                                    ⭐ Beri Ulasan
+                                </a>
+                            @endif
+                        </div>
+                    @endif
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     {{-- Banner Status Utama --}}
     <div class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-2">
         <p class="text-xs font-semibold text-base-content">{{ $statusDisplay['desc'] }}</p>
@@ -71,7 +114,6 @@
                 </div>
             @endif
 
-            {{-- Bukti yang Sudah Diunggah --}}
             @if ($order->payment_proof_path)
                 <div class="p-3 rounded-xl bg-info/10 border border-info/30 space-y-2">
                     <p class="text-xs font-bold text-info">
@@ -85,7 +127,6 @@
                 </div>
             @endif
 
-            {{-- Form Upload / Ganti Bukti Pembayaran --}}
             @if ($order->payment_status !== 'paid')
                 <form
                     wire:submit="uploadProof"
@@ -166,7 +207,7 @@
         </div>
     </div>
 
-    {{-- Aksi Pembeli: Batalkan Mandiri / Hubungi Admin / Pesan Lagi --}}
+    {{-- Aksi Pembeli --}}
     @php
         $waAdmin = preg_replace('/^0/', '62', preg_replace('/\D+/', '', $storeSetting->whatsapp_number));
         $waAskMsg = urlencode("Halo Admin {$storeSetting->store_name}, saya ingin menanyakan pesanan dengan kode *{$order->order_code}* atas nama *{$order->customer_name}*.");
@@ -176,8 +217,7 @@
         @if ($canSelfCancel)
             <button
                 type="button"
-                wire:click="cancelByCustomer"
-                wire:confirm="Yakin ingin membatalkan pesanan {{ $order->order_code }}?"
+                wire:click="$set('showCancelConfirmModal', true)"
                 class="btn btn-outline btn-error btn-sm w-full rounded-xl font-bold"
             >
                 ✕ Batalkan Pesanan Ini
@@ -203,4 +243,34 @@
             </button>
         @endif
     </div>
+
+    {{-- Modal Konfirmasi Tengah Layar Pembatalan Pesanan --}}
+    @if ($showCancelConfirmModal)
+        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+            <div class="bg-base-100 w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-3.5 text-center">
+                <p class="text-3xl">⚠️</p>
+                <h3 class="font-extrabold text-base">Batalkan Pesanan {{ $order->order_code }}?</h3>
+                <p class="text-xs text-base-content/70">
+                    Pesanan akan dibatalkan dan barang yang Anda pesan akan dikembalikan ke rak katalog warung.
+                </p>
+
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                        type="button"
+                        wire:click="$set('showCancelConfirmModal', false)"
+                        class="btn btn-ghost btn-sm rounded-xl"
+                    >
+                        Tidak, Kembali
+                    </button>
+                    <button
+                        type="button"
+                        wire:click="cancelByCustomer"
+                        class="btn btn-error btn-sm text-error-content rounded-xl font-bold"
+                    >
+                        Ya, Batalkan
+                    </button>
+                </div>
+            </div>
+        </div>
+    @endif
 </div>

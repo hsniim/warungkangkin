@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Models\Order;
+use App\Models\Review;
 use App\Services\OrderService;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Component;
@@ -54,9 +55,18 @@ class OrderHistory extends Component
                         ->get();
             }
 
+            $completedIds = $orders->where('order_status', 'completed')->pluck('id');
+            $reviewedCountsByOrder = $completedIds->isNotEmpty()
+                  ? Review::whereIn('order_id', $completedIds)
+                  ->selectRaw('order_id, COUNT(DISTINCT product_id) as cnt')
+                  ->groupBy('order_id')
+                  ->pluck('cnt', 'order_id')
+                  : collect();
+
             return view('livewire.order-history', [
                   'orders' => $orders,
                   'normalizedPhone' => $normalizedPhone,
+                  'reviewedCountsByOrder' => $reviewedCountsByOrder,
             ]);
       }
 }
