@@ -66,3 +66,52 @@ document.addEventListener('livewire:init', () => {
         });
     });
 });
+
+// 3. Salin teks. Cadangan execCommand dipakai karena navigator.clipboard
+//    tidak tersedia bila warung diakses lewat HTTP biasa (misal IP home server).
+window.warungCopy = async function (text, label = 'Teks') {
+    let ok = false;
+
+    try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+    } catch (e) {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand('copy');
+        area.remove();
+    }
+
+    window.dispatchEvent(
+        new CustomEvent('toast', {
+            detail: ok
+                ? { message: `${label} disalin.`, type: 'success' }
+                : { message: `Gagal menyalin. Tekan lama teksnya untuk menyalin manual.`, type: 'error' },
+        })
+    );
+};
+
+// 4. Setelah form dikirim, gulir ke pesan kesalahan pertama agar tidak terlewat
+let formSubmitted = false;
+document.addEventListener('submit', () => (formSubmitted = true), true);
+
+document.addEventListener('livewire:init', () => {
+    Livewire.hook('commit', ({ succeed }) => {
+        succeed(() => {
+            if (!formSubmitted) return;
+            formSubmitted = false;
+
+            setTimeout(() => {
+                document.querySelector('[data-error]')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }, 50);
+        });
+    });
+});
+
+// 5. Status buka/tutup keranjang disimpan global agar tetap terdefinisi saat halaman berganti
+document.addEventListener('alpine:init', () => Alpine.store('cart', { open: false }));
+document.addEventListener('livewire:navigating', () => (Alpine.store('cart').open = false));

@@ -1,17 +1,19 @@
 <!DOCTYPE html>
-<html lang="id" data-theme="emerald">
+<html lang="id">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Sesi Berakhir — Warung Kangkin</title>
     @vite(['resources/css/app.css'])
 </head>
-<body class="bg-base-200 min-h-screen flex items-center justify-center p-4">
-    <div class="bg-base-100 max-w-sm w-full p-6 rounded-3xl shadow-sm text-center space-y-3">
-        <p class="text-5xl">⏳</p>
-        <h1 class="font-extrabold text-lg">Halaman Perlu Disegarkan</h1>
-        <p class="text-xs text-base-content/70">Halaman terbuka terlalu lama. Silakan muat ulang halaman untuk melanjutkan transaksi dengan aman.</p>
-        <button onclick="window.location.reload()" class="btn btn-primary btn-sm w-full rounded-xl font-bold">Muat Ulang Sekarang</button>
+<body data-theme="kangkin" class="flex min-h-dvh items-center justify-center bg-base-100 p-6 text-base-content">
+    <div class="w-full max-w-sm text-center">
+        <span class="mx-auto mb-4 grid size-20 place-items-center rounded-full bg-accent/10 text-primary">
+            <x-shop.icon name="clock" class="size-10" />
+        </span>
+        <h1 class="text-xl font-extrabold">Halaman perlu dimuat ulang</h1>
+        <p class="mb-6 mt-2 text-sm text-base-content/65">Halaman terbuka terlalu lama. Muat ulang untuk melanjutkan belanja dengan aman.</p>
+        <button type="button" onclick="window.location.reload()" class="shop-btn shop-btn-primary w-full">Muat ulang</button>
     </div>
 </body>
 </html>

@@ -3,6 +3,49 @@
     themes: emerald --default;
 }
 
+/*
+ * Tema sisi pembeli: palet Gojek (Asphalt).
+ * Dipasang lewat data-theme="kangkin" pada <body> layout pembeli,
+ * sehingga panel admin tetap memakai tema "emerald" seperti semula.
+ */
+@plugin "daisyui/theme" {
+    name: "kangkin";
+    default: false;
+    color-scheme: light;
+
+    --color-base-100: #ffffff;
+    --color-base-200: #f4f5f4;
+    --color-base-300: #e4e6e4;
+    --color-base-content: #1c1c1c;
+
+    --color-primary: #00880d;
+    --color-primary-content: #ffffff;
+    --color-secondary: #00aed6;
+    --color-secondary-content: #ffffff;
+    --color-accent: #00aa13;
+    --color-accent-content: #ffffff;
+    --color-neutral: #1c1c1c;
+    --color-neutral-content: #ffffff;
+
+    --color-info: #0078a8;
+    --color-info-content: #ffffff;
+    --color-success: #00880d;
+    --color-success-content: #ffffff;
+    --color-warning: #f6b100;
+    --color-warning-content: #5c4200;
+    --color-error: #d91e2c;
+    --color-error-content: #ffffff;
+
+    --radius-selector: 2rem;
+    --radius-field: 0.75rem;
+    --radius-box: 1rem;
+    --size-selector: 0.25rem;
+    --size-field: 0.25rem;
+    --border: 1px;
+    --depth: 0;
+    --noise: 0;
+}
+
 @utility no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
@@ -17,4 +60,137 @@
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
+}
+
+/* Font di-host sendiri (±27 KB), tanpa permintaan ke server luar */
+@font-face {
+    font-family: 'Plus Jakarta Sans';
+    font-style: normal;
+    font-weight: 200 800;
+    font-display: swap;
+    src: url('../../node_modules/@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+[data-theme='kangkin'] {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+}
+
+[x-cloak] {
+    display: none !important;
+}
+
+#nprogress .bar {
+    background: #00aa13 !important;
+}
+
+#nprogress .peg,
+#nprogress .spinner {
+    display: none !important;
+}
+
+@layer components {
+    /* Blok konten selebar layar di ponsel, menjadi kartu di layar lebar */
+    .shop-block {
+        @apply bg-base-100 px-4 py-4 sm:rounded-2xl;
+    }
+
+    .shop-title {
+        @apply text-[15px] font-extrabold leading-snug;
+    }
+
+    /* Kolom isian: 16px agar iOS tidak memperbesar layar saat diketik */
+    .shop-input {
+        @apply w-full h-12 rounded-xl border border-base-300 bg-base-100 px-3.5 text-base outline-none transition-colors;
+        @apply placeholder:text-base-content/40 focus:border-accent focus:ring-2 focus:ring-accent/20;
+    }
+
+    .shop-label {
+        @apply mb-1.5 block text-[13px] font-semibold;
+    }
+
+    .shop-error {
+        @apply mt-1.5 text-xs font-medium text-error;
+    }
+
+    .shop-btn {
+        @apply inline-flex h-12 items-center justify-center gap-2 rounded-full px-5 text-sm font-bold transition cursor-pointer select-none;
+        @apply active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100;
+        @apply focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent;
+    }
+
+    .shop-btn-primary {
+        @apply bg-primary text-primary-content hover:bg-[#007a0c];
+    }
+
+    .shop-btn-outline {
+        @apply border border-primary bg-base-100 text-primary hover:bg-accent/8;
+    }
+
+    .shop-btn-quiet {
+        @apply border border-base-300 bg-base-100 text-base-content hover:bg-base-200;
+    }
+
+    .shop-btn-sm {
+        @apply h-9 px-3.5 text-[13px];
+    }
+
+    .shop-chip {
+        @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-100 px-3.5 h-9 text-[13px] font-semibold transition cursor-pointer;
+    }
+
+    .shop-chip-active {
+        @apply border-accent bg-accent/10 text-primary;
+    }
+
+    .shop-bottombar {
+        @apply fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 px-4 pt-3;
+        padding-bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    }
+
+    /* Lembar bawah (bottom sheet); di layar lebar menjadi dialog tengah */
+    .sheet {
+        @apply fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4;
+    }
+
+    .sheet-backdrop {
+        @apply absolute inset-0 bg-black/55;
+        animation: fade-in 0.18s ease-out;
+    }
+
+    .sheet-panel {
+        @apply relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-3xl bg-base-100 sm:rounded-3xl;
+        padding-bottom: env(safe-area-inset-bottom);
+        animation: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .sheet-handle {
+        @apply mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-base-300 sm:hidden;
+    }
+}
+
+/* Bar keranjang melayang hanya muncul di beranda */
+body:not([data-page='home']) .cart-bar {
+    display: none;
+}
+
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes sheet-up {
+    from {
+        transform: translateY(2rem);
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sheet-backdrop,
+    .sheet-panel {
+        animation: none;
+    }
 }

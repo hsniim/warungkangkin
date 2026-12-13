@@ -1,80 +1,102 @@
-<div class="space-y-4 pb-6">
-    <div class="flex items-center justify-between gap-2">
-        <div>
-            <h1 class="font-bold text-lg">Riwayat Pesanan</h1>
-            <p class="text-xs text-base-content/60">Pantau status pesanan & nota belanja Anda</p>
+@php
+    $statusMap = [
+        'pending' => ['Menunggu bayar', 'bg-warning/20 text-warning-content', 'aktif'],
+        'confirmed' => ['Diterima', 'bg-accent/12 text-primary', 'aktif'],
+        'packing' => ['Dikemas', 'bg-info/12 text-info', 'aktif'],
+        'ready_for_pickup' => ['Siap diambil', 'bg-primary text-primary-content', 'aktif'],
+        'completed' => ['Selesai', 'bg-base-200 text-base-content/70', 'selesai'],
+        'cancelled' => ['Dibatalkan', 'bg-error/10 text-error', 'batal'],
+    ];
+@endphp
+
+<div x-data="{ tab: 'semua' }">
+    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100">
+        <div class="mx-auto max-w-xl px-4">
+            <div class="flex h-14 items-center gap-2">
+                <a href="{{ route('home') }}" wire:navigate class="-ml-2 hidden size-11 place-items-center rounded-full md:grid" aria-label="Kembali ke beranda">
+                    <x-shop.icon name="back" class="size-6" />
+                </a>
+                <h1 class="flex-1 text-lg font-extrabold">Pesanan</h1>
+                <x-shop.cart-button class="-mr-2" />
+            </div>
+
+            @if ($orders->isNotEmpty())
+                <div class="no-scrollbar flex gap-2 overflow-x-auto pb-3">
+                    @foreach (['semua' => 'Semua', 'aktif' => 'Berjalan', 'selesai' => 'Selesai', 'batal' => 'Dibatalkan'] as $key => $label)
+                        <button type="button" x-on:click="tab = '{{ $key }}'" class="shop-chip" :class="tab === '{{ $key }}' && 'shop-chip-active'">{{ $label }}</button>
+                    @endforeach
+                </div>
+            @endif
         </div>
+    </header>
 
-        @auth
-            <a href="{{ route('customer.account') }}" wire:navigate class="btn btn-xs bg-base-100 border-base-300 rounded-xl font-semibold">
-                👤 {{ auth()->user()->name }}
-            </a>
-        @else
-            <a href="{{ route('customer.login', ['redirect' => 'orders']) }}" wire:navigate class="btn btn-xs btn-outline btn-primary rounded-xl font-bold">
-                Masuk Akun
-            </a>
-        @endauth
-    </div>
+    <div class="mx-auto max-w-xl space-y-3 px-3 pt-3">
+        {{-- Cari nota dengan nomor WhatsApp --}}
+        <form wire:submit="searchOrders" class="rounded-2xl bg-base-100 p-4">
+            <label for="phone" class="shop-label">Cari pesanan dengan nomor WhatsApp</label>
+            <div class="flex gap-2">
+                <input id="phone" type="tel" inputmode="tel" autocomplete="tel" wire:model="phone" placeholder="081234567890" class="shop-input min-w-0 flex-1">
+                <button type="submit" class="shop-btn shop-btn-primary" wire:loading.attr="disabled" wire:target="searchOrders">
+                    <span wire:loading wire:target="searchOrders" class="loading loading-spinner loading-xs"></span>
+                    Cari
+                </button>
+            </div>
+        </form>
 
-    <form wire:submit="searchOrders" class="bg-base-100 p-3.5 rounded-2xl shadow-xs border border-base-200 flex gap-2">
-        <input
-            type="tel"
-            wire:model="phone"
-            placeholder="Masukkan nomor WhatsApp (0812...)"
-            class="input input-bordered input-sm flex-1 rounded-xl"
-        />
-        <button type="submit" class="btn btn-primary btn-sm rounded-xl font-bold">
-            Cari Nota
-        </button>
-    </form>
-
-    <div class="space-y-2.5">
         @forelse ($orders as $order)
             @php
                 $uniqueProductCount = $order->items->pluck('product_id')->filter()->unique()->count();
                 $reviewedCount = (int) ($reviewedCountsByOrder[$order->id] ?? 0);
                 $needsReview = $order->order_status === 'completed' && $uniqueProductCount > $reviewedCount;
+                [$label, $tone, $group] = $statusMap[$order->order_status] ?? [$order->order_status, 'bg-base-200', 'aktif'];
+                $first = $order->items->first();
+                $rest = $order->items->count() - 1;
             @endphp
 
             <a
                 href="{{ route('orders.show', $order->order_code) }}"
                 wire:navigate
                 wire:key="hist-{{ $order->id }}"
-                class="block bg-base-100 p-4 rounded-2xl shadow-xs border {{ $needsReview ? 'border-warning/60' : 'border-base-200' }} hover:border-primary/40 transition space-y-2"
+                x-show="tab === 'semua' || tab === '{{ $group }}'"
+                class="block rounded-2xl bg-base-100 p-4 transition active:scale-[0.99]"
             >
-                <div class="flex items-center justify-between gap-2">
-                    <span class="font-extrabold text-sm text-primary">{{ $order->order_code }}</span>
-                    <span class="badge badge-xs badge-outline uppercase font-semibold">
-                        {{ str_replace('_', ' ', $order->order_status) }}
-                    </span>
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="text-base-content/55">{{ $order->created_at->timezone('Asia/Jakarta')->locale('id')->translatedFormat('d M Y, H:i') }}</span>
+                    <span class="rounded-full px-2.5 py-1 font-bold {{ $tone }}">{{ $label }}</span>
                 </div>
 
-                <p class="text-xs text-base-content/70">
-                    {{ $order->items->count() }} jenis barang · Ambil: <strong>{{ $order->pickup_time_slot }}</strong>
+                <p class="mt-2 truncate text-sm font-bold">{{ $first?->product_name_snapshot ?? $order->order_code }}</p>
+                <p class="text-xs text-base-content/55">
+                    {{ $first ? $first->qty . ' × ' . $first->unit_name_snapshot : '' }}@if ($rest > 0), +{{ $rest }} barang lain @endif
                 </p>
 
-                @if ($needsReview)
-                    <div class="inline-flex items-center gap-1 text-[11px] font-bold text-warning-content bg-warning/20 px-2.5 py-1 rounded-lg">
-                        ⭐ Beri ulasan bintang 5 untuk barang ini →
+                <div class="mt-3 flex items-end justify-between gap-3 border-t border-base-300 pt-3">
+                    <div>
+                        <p class="text-[11px] text-base-content/55">Total belanja</p>
+                        <p class="text-[15px] font-extrabold leading-tight">Rp{{ number_format($order->total_amount, 0, ',', '.') }}</p>
                     </div>
-                @endif
-
-                <div class="pt-1.5 border-t border-base-200 flex items-center justify-between text-xs">
-                    <span class="text-base-content/50">{{ $order->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</span>
-                    <span class="font-extrabold text-sm">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</span>
+                    @if ($needsReview)
+                        <span class="shop-btn shop-btn-outline shop-btn-sm">Beri ulasan</span>
+                    @else
+                        <span class="text-xs font-semibold text-base-content/55">{{ $order->order_code }}</span>
+                    @endif
                 </div>
             </a>
         @empty
-            <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs space-y-2">
-                <p class="text-3xl">🧾</p>
-                <p class="font-semibold text-sm">
-                    {{ $normalizedPhone !== '' ? 'Belum ada pesanan untuk nomor ini' : 'Masukkan nomor WhatsApp untuk melihat nota' }}
+            <div class="rounded-2xl bg-base-100 px-6 py-12 text-center">
+                <span class="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-accent/10 text-primary">
+                    <x-shop.icon name="receipt" class="size-8" />
+                </span>
+                <p class="font-extrabold">{{ $normalizedPhone !== '' ? 'Belum ada pesanan untuk nomor ini' : 'Lihat pesanan Anda' }}</p>
+                <p class="mt-1 text-sm text-base-content/60">
+                    {{ $normalizedPhone !== '' ? 'Periksa lagi nomornya, atau mulai belanja.' : 'Masukkan nomor WhatsApp yang dipakai saat memesan.' }}
                 </p>
-                @guest
-                    <p class="text-xs text-base-content/60">
-                        Atau <a href="{{ route('customer.login', ['redirect' => 'orders']) }}" wire:navigate class="text-primary font-bold underline">masuk ke akun</a> agar nota tersimpan otomatis.
-                    </p>
-                @endguest
+                <div class="mt-4 flex justify-center gap-2">
+                    <a href="{{ route('home') }}" wire:navigate class="shop-btn shop-btn-primary shop-btn-sm">Mulai belanja</a>
+                    @guest
+                        <a href="{{ route('customer.login', ['redirect' => 'orders']) }}" wire:navigate class="shop-btn shop-btn-outline shop-btn-sm">Masuk akun</a>
+                    @endguest
+                </div>
             </div>
         @endforelse
     </div>

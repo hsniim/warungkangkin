@@ -4,8 +4,8 @@
     "description": "Belanja sembako dan kebutuhan harian praktis, ambil langsung di warung.",
     "start_url": "/",
     "display": "standalone",
-    "background_color": "#f3f4f6",
-    "theme_color": "#10b981",
+    "background_color": "#ffffff",
+    "theme_color": "#00aa13",
     "icons": [
         {
             "src": "/icon.svg",
