@@ -1,162 +1,240 @@
-<div class="space-y-3 pb-36">
-    {{-- Top Bar Navigasi E-Commerce --}}
-    <div class="flex items-center justify-between gap-2">
-        <a href="{{ route('home') }}" wire:navigate class="btn btn-sm btn-circle bg-base-100 border-base-300 shadow-2xs">
-            ←
+<div class="space-y-3 pb-40">
+    {{-- Top Navigation Bar --}}
+    <div class="flex items-center justify-between gap-2 pt-0.5">
+        <a href="{{ route('home') }}" wire:navigate class="btn btn-sm bg-base-100 border-base-300 rounded-xl gap-1.5 font-semibold shadow-2xs">
+            <span>←</span>
+            <span class="text-xs">Katalog</span>
         </a>
 
-        <p class="text-xs font-semibold text-base-content/70 truncate">
+        <span class="badge bg-base-100 border-base-300 text-xs font-semibold py-3 px-3 shadow-2xs truncate">
             {{ $product->category->icon ?? '📦' }} {{ $product->category->name }}
-        </p>
+        </span>
 
         <button
             type="button"
             x-on:click="$dispatch('open-cart')"
             class="btn btn-sm btn-circle bg-base-100 border-base-300 shadow-2xs relative"
-            title="Lihat Keranjang"
+            title="Buka Keranjang"
         >
             🛒
             @if ($totalCartItems > 0)
-                <span class="badge badge-primary badge-xs font-bold absolute -top-1 -right-1">
+                <span class="badge badge-primary badge-xs font-extrabold absolute -top-1 -right-1">
                     {{ $totalCartItems }}
                 </span>
             @endif
         </button>
     </div>
 
-    {{-- Kartu Utama Produk (Foto + Harga + Rating + Judul) --}}
+    {{-- 1. Kartu Utama Produk: Foto + Harga + Judul + Rating --}}
     <div class="bg-base-100 rounded-2xl border border-base-200 shadow-2xs overflow-hidden">
-        <div class="aspect-square max-h-72 w-full bg-base-200/50 flex items-center justify-center p-4">
+        <div class="relative h-60 sm:h-68 w-full bg-gradient-to-b from-base-200/40 to-base-200/80 flex items-center justify-center p-5">
             @if ($product->image_path)
                 <img
                     src="/storage/{{ ltrim($product->image_path, '/') }}"
                     alt="{{ $product->name }}"
-                    class="w-full h-full object-contain"
+                    class="w-full h-full object-contain drop-shadow-xs"
                 >
             @else
-                <span class="text-6xl">{{ $product->category->icon ?? '📦' }}</span>
+                <span class="text-7xl select-none">{{ $product->category->icon ?? '📦' }}</span>
             @endif
+
+            {{-- Pill Status Stok di Pojok Bawah Foto --}}
+            <div class="absolute bottom-3 left-3">
+                @if ($product->stock_qty > 0)
+                    <span class="inline-flex items-center gap-1.5 bg-base-100/95 backdrop-blur px-2.5 py-1 rounded-full text-[11px] font-bold text-success border border-success/30 shadow-2xs">
+                        <span class="w-1.5 h-1.5 rounded-full bg-success"></span>
+                        Tersedia {{ $product->formatted_stock }}
+                    </span>
+                @else
+                    <span class="inline-flex items-center gap-1.5 bg-error text-error-content px-2.5 py-1 rounded-full text-[11px] font-bold shadow-2xs">
+                        Stok Habis
+                    </span>
+                @endif
+            </div>
         </div>
 
         <div class="p-4 space-y-2 border-t border-base-200">
-            <div class="flex items-baseline justify-between gap-2">
-                @if ($selectedUnit)
-                    <p class="text-2xl font-extrabold text-primary">
-                        Rp {{ number_format($selectedUnit->price, 0, ',', '.') }}
-                        <span class="text-xs font-normal text-base-content/60">/ {{ $selectedUnit->unit_name }}</span>
-                    </p>
-                @endif
+            {{-- Harga Utama & Satuan --}}
+            @if ($selectedUnit)
+                <div class="flex items-baseline justify-between gap-2">
+                    <div>
+                        <span class="text-2xl font-black tracking-tight text-base-content">
+                            Rp {{ number_format($selectedUnit->price, 0, ',', '.') }}
+                        </span>
+                        <span class="text-xs font-medium text-base-content/60">/ {{ $selectedUnit->unit_name }}</span>
+                    </div>
 
-                <span class="badge badge-sm shrink-0 {{ $product->stock_qty > 0 ? 'badge-success badge-outline font-semibold' : 'badge-error' }}">
-                    {{ $product->stock_qty > 0 ? 'Stok: ' . $product->formatted_stock : 'Habis' }}
-                </span>
-            </div>
+                    @if ($qty > 1)
+                        <span class="text-xs font-bold text-primary bg-primary/10 px-2.5 py-1 rounded-lg">
+                            {{ $qty }}x = Rp {{ number_format($selectedUnit->price * $qty, 0, ',', '.') }}
+                        </span>
+                    @endif
+                </div>
+            @endif
 
+            {{-- Nama Produk --}}
             <h1 class="font-bold text-base sm:text-lg leading-snug text-base-content">
                 {{ $product->name }}
             </h1>
 
-            {{-- Baris Rating & Terjual E-Commerce --}}
-            <div class="flex items-center gap-3 text-xs text-base-content/70 pt-0.5">
-                <a href="#ulasan" class="flex items-center gap-1 font-semibold hover:text-primary">
-                    <span class="text-warning">⭐</span>
+            {{-- Baris Metrik E-Commerce (Terjual · Rating · Metode Ambil) --}}
+            <div class="flex flex-wrap items-center gap-2 pt-1 text-xs text-base-content/70">
+                <span>Terjual <strong class="text-base-content">{{ number_format((int) $product->sold_count, 0, ',', '.') }}</strong></span>
+                <span class="text-base-content/30">•</span>
+                <a href="#ulasan" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-base-200/80 hover:bg-base-200 transition">
+                    <span class="text-warning">★</span>
                     @if ($product->reviews_count > 0)
-                        <span class="text-base-content font-bold">{{ number_format((float) $product->rating_avg, 1, ',', '.') }}</span>
-                        <span>({{ $product->reviews_count }} ulasan)</span>
+                        <strong class="text-base-content">{{ number_format((float) $product->rating_avg, 1, ',', '.') }}</strong>
+                        <span>({{ $product->reviews_count }})</span>
                     @else
-                        <span>Belum ada ulasan</span>
+                        <span>Baru</span>
                     @endif
                 </a>
-                <span>•</span>
-                <span>Terjual <strong>{{ number_format((int) $product->sold_count, 0, ',', '.') }}</strong></span>
+                <span class="text-base-content/30">•</span>
+                <span class="text-primary font-semibold">🏪 Ambil di Warung</span>
             </div>
         </div>
     </div>
 
-    {{-- Pilihan Variasi Satuan & Jumlah --}}
-    <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-3">
-        <div>
-            <p class="text-xs font-bold text-base-content/80 mb-2">Pilih Satuan / Kemasan</p>
+    {{-- 2. Kartu Pilih Kemasan & Atur Jumlah (Rapat & Horizontal) --}}
+    <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-3.5">
+        <div class="space-y-2">
+            <div class="flex items-center justify-between">
+                <p class="text-xs font-bold text-base-content">Pilih Kemasan / Satuan</p>
+                <span class="text-[11px] text-base-content/60">{{ $product->units->count() }} pilihan</span>
+            </div>
+
             <div class="flex flex-wrap gap-2">
                 @foreach ($product->units as $unit)
                     @php
                         $unitAvail = $unit->conversion_qty > 0
                             ? (int) floor($product->stock_qty / $unit->conversion_qty)
                             : 0;
+                        $isSelected = $selectedUnitId === $unit->id;
                     @endphp
                     <button
                         type="button"
                         wire:click="selectUnit({{ $unit->id }})"
                         @disabled($unitAvail <= 0)
-                        class="px-3 py-2 rounded-xl border text-left transition cursor-pointer {{ $selectedUnitId === $unit->id ? 'border-primary bg-primary/10 font-bold text-primary' : 'border-base-300 bg-base-100' }} {{ $unitAvail <= 0 ? 'opacity-40 cursor-not-allowed' : '' }}"
+                        class="relative px-3.5 py-2 rounded-xl border text-left transition cursor-pointer {{ $isSelected ? 'border-primary bg-primary/8 text-primary ring-1 ring-primary/30' : 'border-base-300 bg-base-100 hover:border-base-content/30' }} {{ $unitAvail <= 0 ? 'opacity-40 cursor-not-allowed' : '' }}"
                     >
-                        <p class="text-xs">{{ $unit->unit_name }}</p>
-                        <p class="text-[11px] opacity-80">Rp {{ number_format($unit->price, 0, ',', '.') }}</p>
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-xs font-bold">{{ $unit->unit_name }}</span>
+                            @if ($isSelected)
+                                <span class="text-[10px] font-black">✓</span>
+                            @endif
+                        </div>
+                        <p class="text-[11px] {{ $isSelected ? 'text-primary/85 font-semibold' : 'text-base-content/60' }}">
+                            Rp {{ number_format($unit->price, 0, ',', '.') }}
+                        </p>
                     </button>
                 @endforeach
             </div>
         </div>
 
-        <div class="flex items-center justify-between pt-2.5 border-t border-base-200">
+        {{-- Baris Horizontal Atur Jumlah & Subtotal --}}
+        <div class="pt-3 border-t border-base-200 flex items-center justify-between gap-3">
             <div>
-                <p class="text-xs font-bold text-base-content/80">Jumlah</p>
-                <p class="text-[11px] text-base-content/60">Tersedia {{ $maxAvailable }} {{ $selectedUnit?->unit_name }}</p>
+                <p class="text-xs font-bold text-base-content">Atur Jumlah</p>
+                <p class="text-[11px] text-base-content/60">
+                    Stok kemasan ini: <strong>{{ $maxAvailable }}</strong>
+                </p>
             </div>
 
-            <div class="join border border-base-300 rounded-xl">
+            {{-- Stepper Horizontal Rapi (Anti-Vertikal) --}}
+            <div class="inline-flex items-center border border-base-300 rounded-xl bg-base-100 overflow-hidden shrink-0">
                 <button
                     type="button"
                     wire:click="decrementQty"
                     @disabled($qty <= 1 || $maxAvailable <= 0)
-                    class="btn btn-sm btn-ghost join-item px-3 font-bold"
+                    class="w-9 h-9 flex items-center justify-center font-bold text-base hover:bg-base-200 disabled:opacity-35 cursor-pointer transition"
                 >−</button>
-                <span class="px-4 flex items-center justify-center font-bold text-sm bg-base-100">
+                <span class="w-10 text-center font-extrabold text-sm select-none">
                     {{ $qty }}
                 </span>
                 <button
                     type="button"
                     wire:click="incrementQty"
                     @disabled($qty >= $maxAvailable || $maxAvailable <= 0)
-                    class="btn btn-sm btn-ghost join-item px-3 font-bold"
+                    class="w-9 h-9 flex items-center justify-center font-bold text-base hover:bg-base-200 disabled:opacity-35 cursor-pointer transition"
                 >+</button>
             </div>
         </div>
+
+        @if ($selectedUnit && $maxAvailable > 0)
+            <div class="px-3 py-2 rounded-xl bg-base-200/60 flex items-center justify-between text-xs">
+                <span class="text-base-content/70">Subtotal ({{ $qty }} {{ $selectedUnit->unit_name }})</span>
+                <span class="font-extrabold text-sm text-base-content">
+                    Rp {{ number_format($selectedUnit->price * $qty, 0, ',', '.') }}
+                </span>
+            </div>
+        @endif
     </div>
 
-    {{-- Deskripsi Produk --}}
-    @if ($product->description)
-        <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-1.5">
-            <h2 class="font-bold text-sm">Deskripsi Produk</h2>
-            <p class="text-xs text-base-content/80 leading-relaxed whitespace-pre-line">{{ $product->description }}</p>
-        </div>
-    @endif
+    {{-- 3. Kartu Detail & Spesifikasi Produk --}}
+    <div class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-3">
+        <h2 class="font-bold text-sm text-base-content">Detail Produk</h2>
 
-    {{-- Bagian Ulasan Pembeli (Highlight 3 Ulasan + Form Pembeli Terverifikasi) --}}
+        <div class="divide-y divide-base-200 text-xs">
+            <div class="py-2 flex justify-between gap-4">
+                <span class="text-base-content/60">Kategori</span>
+                <span class="font-semibold text-primary">{{ $product->category->name }}</span>
+            </div>
+            <div class="py-2 flex justify-between gap-4">
+                <span class="text-base-content/60">Satuan Dasar</span>
+                <span class="font-semibold uppercase">{{ $product->base_unit }}</span>
+            </div>
+            <div class="py-2 flex justify-between gap-4">
+                <span class="text-base-content/60">Stok Gudang</span>
+                <span class="font-semibold">{{ $product->formatted_stock }}</span>
+            </div>
+            <div class="py-2 flex justify-between gap-4">
+                <span class="text-base-content/60">Layanan</span>
+                <span class="font-semibold">Pesan Online · Ambil di Warung</span>
+            </div>
+        </div>
+
+        @if ($product->description)
+            <div class="pt-2 border-t border-base-200 space-y-1">
+                <p class="text-xs font-bold text-base-content/80">Keterangan</p>
+                <p class="text-xs text-base-content/80 leading-relaxed whitespace-pre-line">{{ $product->description }}</p>
+            </div>
+        @endif
+    </div>
+
+    {{-- 4. Kartu Ulasan Pembeli (Highlight 3 Ulasan + Galeri Semua Ulasan) --}}
     <div id="ulasan" class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs space-y-3.5">
         <div class="flex items-center justify-between gap-2">
-            <div>
-                <h2 class="font-bold text-sm">Ulasan Pembeli</h2>
-                @if ($product->reviews_count > 0)
-                    <div class="flex items-center gap-1.5 mt-0.5">
-                        <span class="text-warning text-base">⭐</span>
-                        <span class="font-extrabold text-base">{{ number_format((float) $product->rating_avg, 1, ',', '.') }}</span>
-                        <span class="text-xs text-base-content/60">/ 5,0 · {{ $product->reviews_count }} ulasan</span>
-                    </div>
-                @else
-                    <p class="text-xs text-base-content/60 mt-0.5">Belum ada ulasan untuk produk ini</p>
-                @endif
-            </div>
+            <h2 class="font-bold text-sm text-base-content">Ulasan Pembeli</h2>
 
             @if ($product->reviews_count > 0)
                 <button
                     type="button"
                     wire:click="openAllReviews('all')"
-                    class="btn btn-xs btn-ghost text-primary font-bold"
+                    class="text-xs font-bold text-primary hover:underline cursor-pointer"
                 >
                     Lihat Semua ({{ $product->reviews_count }}) →
                 </button>
             @endif
         </div>
+
+        {{-- Ringkasan Skor Rating (Jika Sudah Ada Ulasan) --}}
+        @if ($product->reviews_count > 0)
+            <div class="p-3 rounded-xl bg-base-200/60 flex items-center gap-3">
+                <div class="flex items-baseline gap-1 shrink-0">
+                    <span class="text-warning text-lg">★</span>
+                    <span class="text-2xl font-black text-base-content">{{ number_format((float) $product->rating_avg, 1, ',', '.') }}</span>
+                    <span class="text-xs text-base-content/50">/ 5,0</span>
+                </div>
+                <div class="h-6 w-px bg-base-300"></div>
+                <div class="text-xs">
+                    <p class="font-bold text-base-content">Penilaian Pembeli Terverifikasi</p>
+                    <p class="text-[11px] text-base-content/60">Berdasarkan {{ $product->reviews_count }} ulasan transaksi selesai</p>
+                </div>
+            </div>
+        @else
+            <p class="text-xs text-base-content/60">Belum ada ulasan untuk produk ini.</p>
+        @endif
 
         {{-- Daftar 3 Ulasan Highlight --}}
         @if ($highlightReviews->isNotEmpty())
@@ -167,7 +245,7 @@
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="font-bold text-xs">{{ $rev->reviewer_name }}</span>
                                 @if ($rev->is_verified_purchase)
-                                    <span class="badge badge-xs badge-success badge-outline font-semibold">✓ Pembeli Terverifikasi</span>
+                                    <span class="badge badge-xs badge-success badge-outline font-semibold">✓ Terverifikasi</span>
                                 @endif
                             </div>
                             <span class="text-[11px] text-base-content/50">{{ $rev->created_at->diffForHumans() }}</span>
@@ -207,9 +285,9 @@
         @endif
 
         {{-- Form Tulis Ulasan (Khusus Pembeli Terverifikasi dengan Pesanan Selesai) --}}
-        <div class="pt-3 border-t border-base-200 space-y-2.5">
+        <div class="pt-3 border-t border-base-200">
             @if ($eligibleOrderId)
-                <div class="p-3 rounded-xl bg-base-200/60 border border-base-300/80 space-y-2.5">
+                <div class="p-3.5 rounded-xl bg-primary/5 border border-primary/20 space-y-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <p class="text-xs font-bold text-primary">
                             {{ $editingReviewId ? '✏️ Edit Ulasan Anda' : '⭐ Beri Ulasan Produk Ini' }}
@@ -303,7 +381,7 @@
                 <div class="p-3 rounded-xl bg-base-200/50 text-xs space-y-2">
                     <p class="font-semibold text-base-content/80">Sudah membeli & mengambil produk ini?</p>
                     <p class="text-[11px] text-base-content/60">
-                        Ulasan hanya dapat diberikan oleh pembeli yang sudah menyelesaikan pengambilan barang. Masukkan kode nota Anda untuk memberi ulasan:
+                        Masukkan kode nota pesanan yang sudah selesai diambil untuk menulis ulasan:
                     </p>
                     <form wire:submit="checkOrderForReview" class="flex gap-2">
                         <input
@@ -322,9 +400,9 @@
         </div>
     </div>
 
-    {{-- Sticky Bottom Bar E-Commerce (Tepat di Atas Bottom Navigation) --}}
-    <div class="fixed bottom-16 inset-x-0 z-20 bg-base-100/95 backdrop-blur border-t border-base-200 shadow-sm">
-        <div class="max-w-xl mx-auto px-4 py-2.5">
+    {{-- Sticky Bottom Action Bar (z-40 di Atas Bottom Nav agar Selalu Terlihat) --}}
+    <div class="fixed bottom-[68px] inset-x-0 z-40 px-3 pointer-events-none">
+        <div class="max-w-xl mx-auto bg-base-100/95 backdrop-blur border border-base-300 shadow-lg rounded-2xl p-2.5 pointer-events-auto">
             @if ($maxAvailable > 0)
                 <div class="grid grid-cols-2 gap-2.5">
                     <button
