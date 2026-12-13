@@ -1,65 +1,45 @@
-<div class="max-w-sm mx-auto pt-4 space-y-4">
-    <div class="flex items-center gap-2">
-        <a href="{{ route('home') }}" wire:navigate class="btn btn-sm btn-circle bg-base-100 border-base-300">
-            ←
-        </a>
-        <div>
-            <h1 class="font-bold text-lg leading-tight">Masuk Akun</h1>
-            <p class="text-xs text-base-content/60">Lihat riwayat belanja dan pesan lebih cepat</p>
-        </div>
+<div class="min-h-dvh bg-base-100">
+    <x-shop.appbar title="Masuk" :back="$redirect === 'checkout' ? route('checkout') : route('home')" class="!border-0" />
+
+    <div class="mx-auto max-w-sm px-5 pb-10 pt-2">
+        <h2 class="text-2xl font-extrabold leading-tight">Selamat datang kembali</h2>
+        <p class="mt-1 text-sm text-base-content/60">Pesan lebih cepat dan simpan riwayat belanja.</p>
+
+        <form wire:submit="authenticate" class="mt-6 space-y-4" novalidate x-data="{ show: false }">
+            <div>
+                <label for="login_id" class="shop-label">Nomor WhatsApp atau email</label>
+                <input id="login_id" type="text" autocomplete="username" autocapitalize="none" wire:model="login_id" placeholder="081234567890" class="shop-input">
+                @error('login_id') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+            </div>
+
+            <div>
+                <label for="password" class="shop-label">Password</label>
+                <div class="relative">
+                    <input id="password" type="password" :type="show ? 'text' : 'password'" autocomplete="current-password" wire:model="password" class="shop-input pr-12">
+                    <button type="button" x-on:click="show = ! show" class="absolute right-1 top-0.5 grid size-11 cursor-pointer place-items-center" :class="show ? 'text-primary' : 'text-base-content/40'" :aria-label="show ? 'Sembunyikan password' : 'Tampilkan password'">
+                        <x-shop.icon name="eye" />
+                    </button>
+                </div>
+                @error('password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+            </div>
+
+            <label class="flex cursor-pointer items-center gap-2.5 text-[13px]">
+                <input type="checkbox" wire:model="remember" class="checkbox checkbox-primary checkbox-sm">
+                Ingat saya di perangkat ini
+            </label>
+
+            <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-primary w-full">
+                <span wire:loading wire:target="authenticate" class="loading loading-spinner loading-xs"></span>
+                Masuk
+            </button>
+        </form>
+
+        <p class="mt-6 text-center text-sm text-base-content/65">
+            Belum punya akun?
+            <a href="{{ route('customer.register', $redirect ? ['redirect' => $redirect] : []) }}" wire:navigate class="font-bold text-primary">Daftar gratis</a>
+        </p>
+        <p class="mt-2 text-center">
+            <a href="{{ $redirect === 'checkout' ? route('checkout') : route('home') }}" wire:navigate class="inline-block py-2 text-[13px] font-semibold text-base-content/55">Lanjut tanpa akun</a>
+        </p>
     </div>
-
-    <form wire:submit="authenticate" class="bg-base-100 p-5 rounded-2xl shadow-xs border border-base-200 space-y-3">
-        <div>
-            <label class="block text-xs font-semibold mb-1">Nomor WhatsApp atau Email *</label>
-            <input
-                type="text"
-                wire:model="login_id"
-                placeholder="Contoh: 081234567890"
-                class="input input-bordered input-sm w-full rounded-xl"
-            />
-            @error('login_id') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
-        </div>
-
-        <div>
-            <label class="block text-xs font-semibold mb-1">Password *</label>
-            <input
-                type="password"
-                wire:model="password"
-                placeholder="Masukkan password Anda"
-                class="input input-bordered input-sm w-full rounded-xl"
-            />
-            @error('password') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
-        </div>
-
-        <label class="flex items-center gap-2 text-xs cursor-pointer">
-            <input type="checkbox" wire:model="remember" class="checkbox checkbox-primary checkbox-xs" />
-            <span>Ingat saya di perangkat ini</span>
-        </label>
-
-        <button type="submit" wire:loading.attr="disabled" class="btn btn-primary btn-sm w-full h-10 rounded-xl font-bold">
-            Masuk
-        </button>
-
-        <div class="pt-2 border-t border-base-200 text-center space-y-2">
-            <p class="text-xs text-base-content/70">
-                Belum punya akun?
-                <a
-                    href="{{ route('customer.register', $redirect ? ['redirect' => $redirect] : []) }}"
-                    wire:navigate
-                    class="text-primary font-bold link link-hover"
-                >
-                    Daftar Gratis
-                </a>
-            </p>
-
-            <a
-                href="{{ $redirect === 'checkout' ? route('checkout') : route('home') }}"
-                wire:navigate
-                class="block text-[11px] text-base-content/50 link link-hover"
-            >
-                Lanjut belanja tanpa akun →
-            </a>
-        </div>
-    </form>
 </div>
