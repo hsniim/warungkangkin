@@ -12,7 +12,7 @@
     <div wire:offline class="bg-error text-error-content text-xs font-bold text-center py-2 px-4 sticky top-0 z-50 shadow-md">
         📡 Koneksi internet admin terputus. Pembaruan otomatis dijeda hingga sinyal kembali...
     </div>
-    
+
     {{-- Header Admin --}}
     <header class="sticky top-0 z-30 bg-neutral text-neutral-content shadow-sm">
         <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
@@ -50,6 +50,14 @@
                 </a>
 
                 <a
+                    href="{{ route('admin.reports') }}"
+                    wire:navigate
+                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.reports') ? 'btn-primary' : 'btn-ghost' }}"
+                >
+                    📊 Laporan
+                </a>
+
+                <a
                     href="{{ route('admin.payments') }}"
                     wire:navigate
                     class="btn btn-sm rounded-xl {{ request()->routeIs('admin.payments') ? 'btn-primary' : 'btn-ghost' }}"
@@ -63,6 +71,21 @@
                     class="btn btn-sm rounded-xl {{ request()->routeIs('admin.settings') ? 'btn-primary' : 'btn-ghost' }}"
                 >
                     ⚙️ Info Warung
+                </a>
+
+                @php
+                    $flaggedReviewsCount = \App\Models\Review::where('moderation_status', 'flagged')->count();
+                @endphp
+
+                <a href="{{ route('admin.customers') }}" wire:navigate class="btn btn-xs rounded-xl {{ request()->routeIs('admin.customers') ? 'btn-primary font-bold' : 'btn-ghost' }}">
+                    👥 Pelanggan
+                </a>
+
+                <a href="{{ route('admin.reviews') }}" wire:navigate class="btn btn-xs rounded-xl {{ request()->routeIs('admin.reviews') ? 'btn-primary font-bold' : 'btn-ghost' }} relative">
+                    ⭐ Ulasan
+                    @if ($flaggedReviewsCount > 0)
+                        <span class="badge badge-warning badge-xs font-extrabold">{{ $flaggedReviewsCount }}</span>
+                    @endif
                 </a>
             </div>
         </div>

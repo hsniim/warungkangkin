@@ -5,7 +5,6 @@ namespace App\Livewire\Admin;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\StoreSetting;
-use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -15,89 +14,146 @@ class OrderManager extends Component
 {
     public string $statusFilter = 'active';
     public string $search = '';
-    public ?int $inspectingOrderId = null;
+    public ?string $previewProofUrl = null;
 
-    public function setFilter(string $filter): void
+    // State Modal Konfirmasi Tengah Layar untuk Semua Aksi Vital Admin
+    public bool $showConfirmModal = false;
+    public string $confirmAction = ''; // toggle_store, verify_payment, ready_for_pickup, completed, cancel_order
+    public ?int $confirmOrderId = null;
+    public string $confirmTitle = '';
+    public string $confirmMessage = '';
+    public string $confirmHighlight = '';
+    public string $confirmBtnLabel = 'Ya, Lanjutkan';
+    public string $confirmBtnClass = 'btn-primary';
+
+    public function askToggleManualClosed(): void
     {
-        $this->statusFilter = $filter;
+        $setting = StoreSetting::current();
+        $willClose = ! $setting->is_manually_closed;
+
+        $this->confirmAction = 'toggle_store';
+        $this->confirmOrderId = null;
+        $this->confirmTitle = $willClose ? 'Tutup Sementara Warung?' : 'Buka Kembali Warung?';
+        $this->confirmMessage = $willClose
+            ? 'Pembeli tidak akan bisa membuat pesanan baru selama warung berstatus Tutup Sementara.'
+            : 'Warung akan kembali dibuka dan pembeli dapat langsung membuat pesanan ambil di tempat.';
+        $this->confirmHighlight = $willClose ? 'Status akan berubah menjadi: TUTUP SEMENTARA' : 'Status akan berubah menjadi: BUKA';
+        $this->confirmBtnLabel = $willClose ? 'Ya, Tutup Sementara' : 'Ya, Buka Warung';
+        $this->confirmBtnClass = $willClose ? 'btn-error text-error-content' : 'btn-success text-success-content';
+        $this->showConfirmModal = true;
     }
 
-    public function toggleStoreOpen(): void
+    public function askVerifyPayment(int $orderId): void
     {
-        $setting = StoreSetting::first();
+        $order = Order::findOrFail($orderId);
 
-        if ($setting) {
-            $setting->update(['is_open' => ! $setting->is_open]);
-            StoreSetting::clearCache();
+        $this->confirmAction = 'verify_payment';
+        $this->confirmOrderId = $order->id;
+        $this->confirmTitle = 'Konfirmasi Pembayaran Lunas?';
+        $this->confirmMessage = "Pastikan dana transfer / QRIS dari {$order->customer_name} sudah benar-benar masuk ke rekening warung.";
+        $this->confirmHighlight = "Nota {$order->order_code} · Rp " . number_format($order->total_amount, 0, ',', '.');
+        $this->confirmBtnLabel = 'Ya, Tandai Lunas';
+        $this->confirmBtnClass = 'btn-info text-info-content';
+        $this->showConfirmModal = true;
+    }
 
-            $msg = $setting->is_open
-                ? 'Status warung diubah ke BUKA.'
-                : 'Status warung diubah ke TUTUP SEMENTARA.';
+    public function askUpdateOrderStatus(int $orderId, string $nextStatus): void
+    {
+        $order = Order::findOrFail($orderId);
 
-            $this->dispatch('toast', message: $msg, type: 'success');
+        if ($nextStatus === 'ready_for_pickup') {
+            $this->confirmAction = 'ready_for_pickup';
+            $this->confirmOrderId = $order->id;
+            $this->confirmTitle = 'Tandai Pesanan Siap Diambil?';
+            $this->confirmMessage = "Pastikan seluruh barang pesanan {$order->customer_name} sudah dikemas lengkap dan siap diserahkan.";
+            $this->confirmHighlight = "Nota {$order->order_code} · Ambil: {$order->pickup_time_slot}";
+            $this->confirmBtnLabel = 'Ya, Siap Diambil';
+            $this->confirmBtnClass = 'btn-primary';
+            $this->showConfirmModal = true;
+        } elseif ($nextStatus === 'completed') {
+            $this->confirmAction = 'completed';
+            $this->confirmOrderId = $order->id;
+            $this->confirmTitle = 'Konfirmasi Barang Sudah Diambil?';
+            $this->confirmMessage = $order->payment_method === 'cod'
+                ? "Pastikan barang sudah diterima {$order->customer_name} dan pembayaran tunai COD Rp " . number_format($order->total_amount, 0, ',', '.') . ' sudah diterima.'
+                : "Pastikan barang belanjaan sudah diserahkan ke {$order->customer_name}. Setelah selesai, pembeli akan diarahkan memberi ulasan.";
+            $this->confirmHighlight = "Nota {$order->order_code} · Total Rp " . number_format($order->total_amount, 0, ',', '.');
+            $this->confirmBtnLabel = 'Ya, Selesai Diambil';
+            $this->confirmBtnClass = 'btn-success text-success-content';
+            $this->showConfirmModal = true;
         }
     }
 
-    public function inspectProof(int $orderId): void
+    public function askCancelOrder(int $orderId): void
     {
-        $this->inspectingOrderId = $orderId;
+        $order = Order::findOrFail($orderId);
+
+        $this->confirmAction = 'cancel_order';
+        $this->confirmOrderId = $order->id;
+        $this->confirmTitle = "Batalkan Pesanan {$order->order_code}?";
+        $this->confirmMessage = "Pesanan atas nama {$order->customer_name} akan dibatalkan dan seluruh stok barang di nota ini otomatis dikembalikan ke katalog.";
+        $this->confirmHighlight = 'Aksi ini tidak dapat dibatalkan kembali.';
+        $this->confirmBtnLabel = 'Ya, Batalkan Pesanan';
+        $this->confirmBtnClass = 'btn-error text-error-content';
+        $this->showConfirmModal = true;
     }
 
-    public function closeProof(): void
+    public function executeConfirmedAction(): void
     {
-        $this->inspectingOrderId = null;
+        $action = $this->confirmAction;
+        $orderId = $this->confirmOrderId;
+        $this->showConfirmModal = false;
+
+        if ($action === 'toggle_store') {
+            $setting = StoreSetting::current();
+            $setting->update(['is_manually_closed' => ! $setting->is_manually_closed]);
+            $this->dispatch('toast', message: $setting->is_manually_closed ? 'Warung diatur Tutup Sementara.' : 'Warung dibuka kembali.', type: 'success');
+            return;
+        }
+
+        if (! $orderId) {
+            return;
+        }
+
+        if ($action === 'verify_payment') {
+            $this->verifyPayment($orderId);
+        } elseif ($action === 'ready_for_pickup') {
+            $this->updateOrderStatus($orderId, 'ready_for_pickup');
+        } elseif ($action === 'completed') {
+            $this->updateOrderStatus($orderId, 'completed');
+        } elseif ($action === 'cancel_order') {
+            $this->cancelOrder($orderId);
+        }
     }
 
     public function verifyPayment(int $orderId): void
     {
-        $result = DB::transaction(function () use ($orderId) {
+        DB::transaction(function () use ($orderId) {
             $order = Order::lockForUpdate()->findOrFail($orderId);
-
             if ($order->order_status === 'cancelled') {
-                return ['ok' => false, 'msg' => 'Pesanan ini sudah dibatalkan dari perangkat lain.'];
-            }
-
-            if ($order->payment_status === 'paid') {
-                return ['ok' => false, 'msg' => 'Pembayaran pesanan ini sudah berstatus Lunas.'];
+                return;
             }
 
             $order->update([
                 'payment_status' => 'paid',
                 'order_status' => $order->order_status === 'pending' ? 'confirmed' : $order->order_status,
             ]);
-
-            return ['ok' => true, 'msg' => "Pembayaran {$order->order_code} dikonfirmasi Lunas."];
         });
 
-        $this->inspectingOrderId = null;
-        $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
+        $this->dispatch('toast', message: 'Pembayaran dikonfirmasi lunas!', type: 'success');
     }
 
     public function updateOrderStatus(int $orderId, string $nextStatus): void
     {
-        $allowed = ['confirmed', 'packing', 'ready_for_pickup', 'completed'];
-
+        $allowed = ['packing', 'ready_for_pickup', 'completed'];
         if (! in_array($nextStatus, $allowed, true)) {
             return;
         }
 
-        $result = DB::transaction(function () use ($orderId, $nextStatus) {
+        DB::transaction(function () use ($orderId, $nextStatus) {
             $order = Order::lockForUpdate()->findOrFail($orderId);
-
             if ($order->order_status === 'cancelled') {
-                return ['ok' => false, 'msg' => 'Pesanan yang sudah dibatalkan tidak dapat diubah.'];
-            }
-
-            if ($order->order_status === $nextStatus) {
-                return ['ok' => false, 'msg' => 'Status pesanan sudah diperbarui sebelumnya.'];
-            }
-
-            // Pengunci Human Error: pesanan non-tunai wajib Lunas sebelum boleh Selesai Diambil
-            if ($nextStatus === 'completed' && $order->payment_method !== 'cod' && $order->payment_status !== 'paid') {
-                return [
-                    'ok' => false,
-                    'msg' => 'Pesanan non-tunai belum Lunas! Konfirmasi pembayaran terlebih dahulu sebelum menyelesaikan pesanan.',
-                ];
+                return;
             }
 
             $updates = ['order_status' => $nextStatus];
@@ -107,24 +163,18 @@ class OrderManager extends Component
             }
 
             $order->update($updates);
-
-            return ['ok' => true, 'msg' => "Status {$order->order_code} diperbarui."];
         });
 
-        $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
+        $this->dispatch('toast', message: 'Status pesanan diperbarui.', type: 'success');
     }
 
     public function cancelOrder(int $orderId): void
     {
-        $result = DB::transaction(function () use ($orderId) {
+        DB::transaction(function () use ($orderId) {
             $order = Order::with('items')->lockForUpdate()->findOrFail($orderId);
 
             if ($order->order_status === 'cancelled') {
-                return ['ok' => false, 'msg' => 'Pesanan ini sudah dibatalkan sebelumnya.'];
-            }
-
-            if ($order->order_status === 'completed') {
-                return ['ok' => false, 'msg' => 'Pesanan yang sudah selesai diambil tidak dapat dibatalkan.'];
+                return;
             }
 
             foreach ($order->items as $item) {
@@ -137,7 +187,7 @@ class OrderManager extends Component
                             $product->decrement('sold_count', $item->qty);
                         }
                         $product->refresh();
-                        $product->recordStockLog('cancel_restore', $restoreQty, $order->order_code, 'Dibatalkan oleh admin');
+                        $product->recordStockLog('cancel_restore', $restoreQty, $order->order_code, 'Dibatalkan oleh admin warung');
                     }
                 }
             }
@@ -146,74 +196,45 @@ class OrderManager extends Component
                 'order_status' => 'cancelled',
                 'payment_status' => 'cancelled',
             ]);
-
-            return ['ok' => true, 'msg' => 'Pesanan dibatalkan & stok barang dikembalikan.'];
         });
 
-        $this->inspectingOrderId = null;
-        $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
+        $this->dispatch('toast', message: 'Pesanan dibatalkan & stok barang dikembalikan.', type: 'success');
     }
 
     public function render()
     {
         $setting = StoreSetting::current();
-        $nowWib = Carbon::now('Asia/Jakarta');
-        $todayStartUtc = $nowWib->copy()->startOfDay()->utc();
-
-        // Ringkasan Tutup Kasir Harian (Pesanan Selesai Hari Ini)
-        $todayCompleted = Order::where('order_status', 'completed')
-            ->where('updated_at', '>=', $todayStartUtc)
-            ->get(['payment_method', 'total_amount']);
-
-        $dailySummary = [
-            'count' => $todayCompleted->count(),
-            'cash' => (float) $todayCompleted->where('payment_method', 'cod')->sum('total_amount'),
-            'non_cash' => (float) $todayCompleted->whereIn('payment_method', ['qris', 'transfer'])->sum('total_amount'),
-            'total' => (float) $todayCompleted->sum('total_amount'),
-        ];
-
-        $counts = [
-            'waiting_verification' => Order::where('payment_status', 'waiting_verification')
-                ->where('order_status', '!=', 'cancelled')
-                ->count(),
-            'to_pack' => Order::whereIn('order_status', ['confirmed', 'packing'])->count(),
-            'ready' => Order::where('order_status', 'ready_for_pickup')->count(),
-        ];
 
         $orders = Order::with('items')
-            ->when($this->statusFilter === 'active', function ($q) {
-                $q->whereNotIn('order_status', ['completed', 'cancelled']);
-            })
-            ->when($this->statusFilter === 'waiting_verification', function ($q) {
-                $q->where('payment_status', 'waiting_verification')
-                    ->where('order_status', '!=', 'cancelled');
-            })
-            ->when(in_array($this->statusFilter, ['confirmed', 'packing', 'ready_for_pickup', 'completed', 'cancelled'], true), function ($q) {
-                $q->where('order_status', $this->statusFilter);
-            })
+            ->when($this->statusFilter === 'active', fn($q) => $q->whereIn('order_status', ['pending', 'confirmed', 'packing', 'ready_for_pickup']))
+            ->when($this->statusFilter === 'completed', fn($q) => $q->where('order_status', 'completed'))
+            ->when($this->statusFilter === 'cancelled', fn($q) => $q->where('order_status', 'cancelled'))
             ->when(trim($this->search) !== '', function ($q) {
-                $kw = '%' . trim($this->search) . '%';
-                $q->where(function ($sub) use ($kw) {
-                    $sub->where('order_code', 'like', $kw)
-                        ->orWhere('customer_name', 'like', $kw)
-                        ->orWhere('customer_phone', 'like', $kw);
-                });
+                $term = '%' . trim($this->search) . '%';
+                $q->where(fn($sub) => $sub->where('order_code', 'like', $term)
+                    ->orWhere('customer_name', 'like', $term)
+                    ->orWhere('customer_phone', 'like', $term));
             })
             ->latest()
-            ->limit(40)
+            ->limit(50)
             ->get();
 
-        $inspectingOrder = $this->inspectingOrderId
-            ? Order::find($this->inspectingOrderId)
-            : null;
+        $activeCount = Order::whereIn('order_status', ['pending', 'confirmed', 'packing', 'ready_for_pickup'])->count();
+        $waitingPaymentCount = Order::where('payment_status', 'waiting_verification')->where('order_status', '!=', 'cancelled')->count();
+        $todayRevenue = Order::whereDate('created_at', now('Asia/Jakarta')->toDateString())
+            ->where('order_status', '!=', 'cancelled')
+            ->where('payment_status', 'paid')
+            ->sum('total_amount');
+
+        $lowStockCount = Product::whereColumn('stock_qty', '<=', 'min_stock_alert')->count();
 
         return view('livewire.admin.order-manager', [
             'orders' => $orders,
-            'counts' => $counts,
-            'dailySummary' => $dailySummary,
-            'inspectingOrder' => $inspectingOrder,
             'storeSetting' => $setting,
-            'nowWib' => $nowWib,
+            'activeCount' => $activeCount,
+            'waitingPaymentCount' => $waitingPaymentCount,
+            'todayRevenue' => $todayRevenue,
+            'lowStockCount' => $lowStockCount,
         ]);
     }
 }

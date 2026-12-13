@@ -18,6 +18,8 @@ class Product extends Model
         'base_unit',
         'stock_qty',
         'sold_count',
+        'rating_avg',
+        'reviews_count',
         'min_stock_alert',
         'is_active',
     ];
@@ -26,6 +28,7 @@ class Product extends Model
     {
         return [
             'is_active' => 'boolean',
+            'rating_avg' => 'decimal:2',
         ];
     }
 
@@ -47,6 +50,26 @@ class Product extends Model
     public function reviews(): HasMany
     {
         return $this->hasMany(Review::class)->latest();
+    }
+
+    public function approvedReviews(): HasMany
+    {
+        return $this->hasMany(Review::class)
+            ->where('moderation_status', 'approved')
+            ->latest();
+    }
+
+    public function recalculateRating(): void
+    {
+        $stats = $this->reviews()
+            ->where('moderation_status', 'approved')
+            ->selectRaw('COALESCE(ROUND(AVG(rating), 2), 0) as avg_rating, COUNT(*) as total_reviews')
+            ->first();
+
+        $this->update([
+            'rating_avg' => $stats->avg_rating ?? 0,
+            'reviews_count' => (int) ($stats->total_reviews ?? 0),
+        ]);
     }
 
     public function stockLogs(): HasMany

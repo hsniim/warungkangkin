@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductUnit;
+use App\Services\ImageOptimizerService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -13,11 +14,12 @@ use Illuminate\Support\Str;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithFileUploads;
+use Livewire\WithPagination;
 
 #[Layout('layouts.admin')]
 class ProductManager extends Component
 {
-    use WithFileUploads;
+    use WithFileUploads, WithPagination;
 
     // Filter daftar produk
     public string $search = '';
@@ -63,6 +65,21 @@ class ProductManager extends Component
     public bool $showCategoryModal = false;
     public string $newCategoryName = '';
     public string $newCategoryIcon = '📦';
+
+    public function updatedSearch(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedCategoryFilter(): void
+    {
+        $this->resetPage();
+    }
+
+    public function updatedOnlyLowStock(): void
+    {
+        $this->resetPage();
+    }
 
     public function openCreateModal(): void
     {
@@ -220,7 +237,7 @@ class ProductManager extends Component
         return $qty * $conv;
     }
 
-    public function saveProduct(): void
+    public function saveProduct(ImageOptimizerService $imageOptimizer): void
     {
         $rules = [
             'category_id' => ['required', 'exists:categories,id'],
@@ -260,7 +277,7 @@ class ProductManager extends Component
             $this->units[0]['is_default'] = true;
         }
 
-        DB::transaction(function () {
+        DB::transaction(function () use ($imageOptimizer) {
             $imagePath = $this->existingImagePath;
 
             if ($this->removeExistingPhoto && $imagePath) {
@@ -272,7 +289,7 @@ class ProductManager extends Component
                 if ($imagePath) {
                     Storage::disk('public')->delete($imagePath);
                 }
-                $imagePath = $this->photo->store('products', 'public');
+                $imagePath = $imageOptimizer->storeOptimized($this->photo, 'products', 1024, 80);
             }
 
             $slug = $this->generateUniqueSlug($this->name, $this->editingProductId);
@@ -485,7 +502,7 @@ class ProductManager extends Component
             ->when($this->onlyLowStock, fn($q) => $q->whereColumn('stock_qty', '<=', 'min_stock_alert'))
             ->when(trim($this->search) !== '', fn($q) => $q->where('name', 'like', '%' . trim($this->search) . '%'))
             ->orderBy('name')
-            ->get();
+            ->paginate(15);
 
         $restockProduct = $this->restockProductId
             ? Product::with('units')->find($this->restockProductId)

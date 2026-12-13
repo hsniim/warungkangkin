@@ -1,9 +1,10 @@
 <div class="space-y-4">
     <div>
-        <h1 class="font-bold text-lg">Pengaturan Warung</h1>
-        <p class="text-xs text-base-content/60">Atur jam operasional, batas COD, WhatsApp, alamat, dan keamanan akun</p>
+        <h1 class="font-bold text-lg">Pengaturan Warung & Akun</h1>
+        <p class="text-xs text-base-content/60">Atur operasional warung, batas COD, serta data akun admin</p>
     </div>
 
+    {{-- 1. Pengaturan Operasional Warung --}}
     <form wire:submit="save" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3.5">
         <h2 class="font-bold text-sm">1. Operasional & Batas Transaksi</h2>
 
@@ -49,7 +50,7 @@
         </div>
 
         <div>
-            <label class="label py-0.5 text-xs font-semibold">Nomor WhatsApp Admin (Konfirmasi) *</label>
+            <label class="label py-0.5 text-xs font-semibold">Nomor WhatsApp Admin (Konfirmasi Pelanggan) *</label>
             <input type="tel" wire:model="whatsapp_number" placeholder="081234567890" class="input input-bordered input-sm w-full rounded-xl" />
             @error('whatsapp_number') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
         </div>
@@ -71,11 +72,43 @@
         </button>
     </form>
 
-    {{-- 2. Ganti Password Akun Admin --}}
+    {{-- 2. Edit Profil Akun Admin --}}
+    <form wire:submit="updateAdminProfile" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
+        <div>
+            <h2 class="font-bold text-sm">2. Data Profil Akun Admin</h2>
+            <p class="text-xs text-base-content/60">Ubah nama, nomor WhatsApp login, atau email admin</p>
+        </div>
+
+        <div>
+            <label class="label py-0.5 text-xs font-semibold">Nama Pemilik / Admin *</label>
+            <input type="text" wire:model="admin_name" class="input input-bordered input-sm w-full rounded-xl" />
+            @error('admin_name') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+                <label class="label py-0.5 text-xs font-semibold">No. WhatsApp Login *</label>
+                <input type="tel" wire:model="admin_phone" class="input input-bordered input-sm w-full rounded-xl" />
+                @error('admin_phone') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+            </div>
+
+            <div>
+                <label class="label py-0.5 text-xs font-semibold">Email Login (Opsional)</label>
+                <input type="email" wire:model="admin_email" placeholder="admin@warungkangkin.id" class="input input-bordered input-sm w-full rounded-xl" />
+                @error('admin_email') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+            </div>
+        </div>
+
+        <button type="submit" wire:loading.attr="disabled" class="btn btn-outline btn-primary btn-sm w-full rounded-xl font-bold">
+            Simpan Profil Admin
+        </button>
+    </form>
+
+    {{-- 3. Ganti Password Akun Admin --}}
     <form wire:submit="updatePassword" class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 space-y-3">
         <div>
-            <h2 class="font-bold text-sm">2. Keamanan Akun Admin (Ganti Password)</h2>
-            <p class="text-xs text-base-content/60">Ubah password bawaan secara berkala demi keamanan data warung</p>
+            <h2 class="font-bold text-sm">3. Ubah Password Admin</h2>
+            <p class="text-xs text-base-content/60">Ubah password secara berkala demi keamanan data warung</p>
         </div>
 
         <div>

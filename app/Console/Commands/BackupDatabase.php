@@ -10,14 +10,14 @@ class BackupDatabase extends Command
 {
     protected $signature = 'db:backup';
 
-    protected $description = 'Membuat salinan cadangan database Warung Kangkin dan menyimpan 7 hari terakhir';
+    protected $description = 'Membuat salinan cadangan database terkompresi (.sql.gz) dan menyimpan 7 hari terakhir';
 
     public function handle(): int
     {
         $backupDir = storage_path('app/backups');
         File::ensureDirectoryExists($backupDir);
 
-        $filename = 'warungkangkin-' . now('Asia/Jakarta')->format('Y-m-d_His') . '.sql';
+        $filename = 'warungkangkin-' . now('Asia/Jakarta')->format('Y-m-d_His') . '.sql.gz';
         $filepath = $backupDir . '/' . $filename;
 
         $pdo = DB::connection()->getPdo();
@@ -53,7 +53,8 @@ class BackupDatabase extends Command
 
         $sql .= "SET FOREIGN_KEY_CHECKS=1;\n";
 
-        File::put($filepath, $sql);
+        $compressed = gzencode($sql, 6);
+        File::put($filepath, $compressed !== false ? $compressed : $sql);
 
         // Hapus file backup yang lebih lama dari 7 hari
         $cutoff = now()->subDays(7)->getTimestamp();
@@ -63,7 +64,7 @@ class BackupDatabase extends Command
             }
         }
 
-        $this->info("Backup tersimpan di: storage/app/backups/{$filename}");
+        $this->info("Backup terkompresi tersimpan di: storage/app/backups/{$filename}");
 
         return self::SUCCESS;
     }

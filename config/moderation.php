@@ -1,0 +1,56 @@
+<?php
+
+return [
+      'blocked_words' => [
+            'anjing',
+            'anjir',
+            'anjay',
+            'babi',
+            'bangsat',
+            'bajingan',
+            'kontol',
+            'memek',
+            'ngentot',
+            'jancok',
+            'jancuk',
+            'cok',
+            'asu',
+            'tolol',
+            'goblok',
+            'idiot',
+            'brengsek',
+            'kampret',
+            'keparat',
+            'peler',
+            'jembut',
+            'tai',
+            'taik',
+            'perek',
+            'lonte',
+            'pelacur',
+            'slot',
+            'dongo',
+            'bego',
+            'asu',
+            'togel',
+            'judol',
+            'bokep',
+            'porno',
+      ],
+
+      // Istilah normal warung yang tetap aman
+      'whitelist_words' => [
+            'susu',
+            'paha',
+            'dada',
+            'pantat',
+            'pentol',
+            'telur',
+            'biji',
+            'batang',
+      ],
+
+      // Opsional: isi GEMINI_API_KEY di .env untuk pengecekan foto otomatis gratis via Gemini 2.5 Flash
+      'gemini_api_key' => env('GEMINI_API_KEY'),
+      'gemini_model' => env('GEMINI_MODERATION_MODEL', 'gemini-2.5-flash'),
+];
