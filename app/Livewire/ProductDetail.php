@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Jobs\ModerateReviewJob;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Review;
@@ -9,6 +10,7 @@ use App\Services\CartService;
 use App\Services\ImageOptimizerService;
 use App\Services\ReviewModerationService;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -21,23 +23,19 @@ class ProductDetail extends Component
     public ?int $selectedUnitId = null;
     public int $qty = 1;
 
-    // Parameter opsional saat pembeli klik "Beri Ulasan" dari halaman nota
     #[Url(except: '')]
     public string $review_order = '';
 
-    // Verifikasi manual kode nota untuk pembeli tamu yang ingin mengulas
     public string $verifyOrderCode = '';
 
-    // Form Ulasan Pembeli (default bintang 5)
     public int $reviewRating = 5;
     public string $reviewComment = '';
     public $reviewPhoto = null;
     public bool $removeExistingReviewPhoto = false;
     public bool $showReviewConfirmModal = false;
 
-    // Modal Galeri Semua Ulasan & Filter
     public bool $showAllReviewsModal = false;
-    public string $reviewFilter = 'all'; // all, photo, 5, 4, 3, 2, 1
+    public string $reviewFilter = 'all';
     public ?string $lightboxImageUrl = null;
 
     public ?int $eligibleOrderId = null;
@@ -195,42 +193,54 @@ class ProductDetail extends Component
             $storedPhotoPath = $newlyUploadedPath;
         }
 
-        // Lapis 1A & 1B: Filter Otomatis Teks & Foto
-        $moderation = $moderationService->evaluate($this->reviewComment, $storedPhotoPath);
+        $useAsyncQueue = $storedPhotoPath !== null && config('queue.default') !== 'sync';
 
-        if ($moderation['action'] === 'reject') {
-            if ($newlyUploadedPath) {
-                \Illuminate\Support\Facades\Storage::disk('public')->delete($newlyUploadedPath);
+        if ($useAsyncQueue) {
+            $status = 'flagged';
+            $moderationNote = 'Menunggu pemeriksaan otomatis foto ulasan di antrean.';
+        } else {
+            $moderation = $moderationService->evaluate($this->reviewComment, $storedPhotoPath);
+
+            if ($moderation['action'] === 'reject') {
+                if ($newlyUploadedPath) {
+                    Storage::disk('public')->delete($newlyUploadedPath);
+                }
+                $this->dispatch('toast', message: $moderation['message'] ?? 'Ulasan tidak memenuhi ketentuan.', type: 'error');
+                return;
             }
-            $this->dispatch('toast', message: $moderation['message'] ?? 'Ulasan tidak memenuhi ketentuan.', type: 'error');
-            return;
+
+            $status = $moderation['action'] === 'flag' ? 'flagged' : 'approved';
+            $moderationNote = $moderation['note'] ?? null;
         }
 
         if ($existingReview && $this->removeExistingReviewPhoto && $existingReview->image_path && $existingReview->image_path !== $storedPhotoPath) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($existingReview->image_path);
+            Storage::disk('public')->delete($existingReview->image_path);
         } elseif ($existingReview && $newlyUploadedPath && $existingReview->image_path) {
-            \Illuminate\Support\Facades\Storage::disk('public')->delete($existingReview->image_path);
+            Storage::disk('public')->delete($existingReview->image_path);
         }
 
-        $status = $moderation['action'] === 'flag' ? 'flagged' : 'approved';
         $reviewerName = Auth::check() ? Auth::user()->name : $order->customer_name;
 
-        Review::updateOrCreate(
+        $savedReview = Review::updateOrCreate(
             [
                 'product_id' => $this->product->id,
                 'order_id' => $order->id,
             ],
             [
                 'user_id' => Auth::id() ?? $order->user_id,
-                'reviewer_name' => $reviewerName,
+                'customer_name' => $reviewerName,
                 'rating' => $this->reviewRating,
                 'comment' => trim($this->reviewComment) !== '' ? trim($this->reviewComment) : null,
                 'image_path' => $storedPhotoPath,
                 'moderation_status' => $status,
-                'moderation_note' => $moderation['note'],
+                'moderation_note' => $moderationNote,
                 'is_verified_purchase' => true,
             ]
         );
+
+        if ($useAsyncQueue) {
+            ModerateReviewJob::dispatch($savedReview->id);
+        }
 
         $this->product->recalculateRating();
         $this->product->refresh();
@@ -239,7 +249,9 @@ class ProductDetail extends Component
         $this->removeExistingReviewPhoto = false;
         $this->resolveEligibleOrder();
 
-        if ($status === 'flagged') {
+        if ($useAsyncQueue) {
+            $this->dispatch('toast', message: 'Terima kasih! Ulasan dan foto Anda sedang diverifikasi otomatis sebelum tayang.', type: 'success');
+        } elseif ($status === 'flagged') {
             $this->dispatch('toast', message: 'Terima kasih! Ulasan Anda sedang diperiksa singkat oleh admin sebelum tayang.', type: 'success');
         } else {
             $this->dispatch('toast', message: "Terima kasih! Ulasan bintang {$this->reviewRating} Anda berhasil diterbitkan.", type: 'success');
@@ -288,7 +300,6 @@ class ProductDetail extends Component
             return;
         }
 
-        // Prioritaskan nota yang belum diulas; jika semua sudah diulas, ambil nota terbaru untuk mode edit
         $existingReviews = Review::where('product_id', $this->product->id)
             ->whereIn('order_id', $candidateOrders->pluck('id'))
             ->get()
@@ -321,7 +332,6 @@ class ProductDetail extends Component
         $cart = $cartService->getCart();
         $totalCartItems = (int) ($cart['total_items'] ?? 0);
 
-        // 3 Ulasan Highlight Terbaik (prioritaskan yang ada foto + rating tinggi + terbaru)
         $highlightReviews = $this->product->approvedReviews()
             ->orderByRaw('image_path IS NOT NULL DESC')
             ->orderByDesc('rating')
@@ -329,7 +339,6 @@ class ProductDetail extends Component
             ->limit(3)
             ->get();
 
-        // Hitung distribusi bintang (5 sampai 1)
         $starCountsRaw = $this->product->approvedReviews()
             ->selectRaw('rating, COUNT(*) as total')
             ->groupBy('rating')
@@ -340,7 +349,6 @@ class ProductDetail extends Component
             $starBreakdown[$s] = (int) ($starCountsRaw[$s] ?? 0);
         }
 
-        // Query untuk Modal Galeri Semua Ulasan
         $allReviews = collect();
         if ($this->showAllReviewsModal) {
             $allReviews = $this->product->approvedReviews()

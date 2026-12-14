@@ -2,6 +2,7 @@
 
 namespace App\Livewire\Admin;
 
+use App\Actions\CancelOrderAction;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\StoreSetting;
@@ -16,9 +17,8 @@ class OrderManager extends Component
     public string $search = '';
     public ?string $previewProofUrl = null;
 
-    // State Modal Konfirmasi Tengah Layar untuk Semua Aksi Vital Admin
     public bool $showConfirmModal = false;
-    public string $confirmAction = ''; // toggle_store, verify_payment, ready_for_pickup, completed, cancel_order
+    public string $confirmAction = '';
     public ?int $confirmOrderId = null;
     public string $confirmTitle = '';
     public string $confirmMessage = '';
@@ -29,7 +29,7 @@ class OrderManager extends Component
     public function askToggleManualClosed(): void
     {
         $setting = StoreSetting::current();
-        $willClose = ! $setting->is_manually_closed;
+        $willClose = (bool) $setting->is_open;
 
         $this->confirmAction = 'toggle_store';
         $this->confirmOrderId = null;
@@ -106,8 +106,9 @@ class OrderManager extends Component
 
         if ($action === 'toggle_store') {
             $setting = StoreSetting::current();
-            $setting->update(['is_manually_closed' => ! $setting->is_manually_closed]);
-            $this->dispatch('toast', message: $setting->is_manually_closed ? 'Warung diatur Tutup Sementara.' : 'Warung dibuka kembali.', type: 'success');
+            $newOpenState = ! (bool) $setting->is_open;
+            $setting->update(['is_open' => $newOpenState]);
+            $this->dispatch('toast', message: ! $newOpenState ? 'Warung diatur Tutup Sementara.' : 'Warung dibuka kembali.', type: 'success');
             return;
         }
 
@@ -158,8 +159,11 @@ class OrderManager extends Component
 
             $updates = ['order_status' => $nextStatus];
 
-            if ($nextStatus === 'completed' && $order->payment_method === 'cod') {
-                $updates['payment_status'] = 'paid';
+            if ($nextStatus === 'completed') {
+                $updates['completed_at'] = now();
+                if ($order->payment_method === 'cod') {
+                    $updates['payment_status'] = 'paid';
+                }
             }
 
             $order->update($updates);
@@ -168,37 +172,12 @@ class OrderManager extends Component
         $this->dispatch('toast', message: 'Status pesanan diperbarui.', type: 'success');
     }
 
-    public function cancelOrder(int $orderId): void
+    public function cancelOrder(int $orderId, ?CancelOrderAction $cancelOrder = null): void
     {
-        DB::transaction(function () use ($orderId) {
-            $order = Order::with('items')->lockForUpdate()->findOrFail($orderId);
+        $cancelOrder ??= app(CancelOrderAction::class);
+        $result = $cancelOrder->execute($orderId, 'admin');
 
-            if ($order->order_status === 'cancelled') {
-                return;
-            }
-
-            foreach ($order->items as $item) {
-                if ($item->product_id) {
-                    $restoreQty = $item->conversion_qty_snapshot * $item->qty;
-                    $product = Product::lockForUpdate()->find($item->product_id);
-                    if ($product) {
-                        $product->increment('stock_qty', $restoreQty);
-                        if ($product->sold_count >= $item->qty) {
-                            $product->decrement('sold_count', $item->qty);
-                        }
-                        $product->refresh();
-                        $product->recordStockLog('cancel_restore', $restoreQty, $order->order_code, 'Dibatalkan oleh admin warung');
-                    }
-                }
-            }
-
-            $order->update([
-                'order_status' => 'cancelled',
-                'payment_status' => 'cancelled',
-            ]);
-        });
-
-        $this->dispatch('toast', message: 'Pesanan dibatalkan & stok barang dikembalikan.', type: 'success');
+        $this->dispatch('toast', message: $result['message'], type: $result['ok'] ? 'success' : 'error');
     }
 
     public function render()

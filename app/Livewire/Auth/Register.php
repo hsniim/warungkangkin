@@ -2,7 +2,6 @@
 
 namespace App\Livewire\Auth;
 
-use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderService;
 use Illuminate\Support\Facades\Auth;
@@ -65,11 +64,6 @@ class Register extends Component
             $user->password = Hash::make($this->password);
             $user->role = 'customer';
             $user->save();
-
-            // Tautkan otomatis seluruh riwayat pesanan lama dengan nomor WA yang sama
-            Order::where('customer_phone', $normalizedPhone)
-                  ->whereNull('user_id')
-                  ->update(['user_id' => $user->id]);
 
             Auth::login($user, true);
             session()->regenerate();

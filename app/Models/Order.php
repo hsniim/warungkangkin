@@ -5,22 +5,25 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 class Order extends Model
 {
     protected $fillable = [
         'order_code',
+        'access_token',
         'user_id',
         'customer_name',
         'customer_phone',
         'pickup_time_slot',
-        'total_amount',
         'payment_method',
         'payment_status',
-        'payment_proof_path',
         'order_status',
+        'payment_proof_path',
+        'total_amount',
         'notes',
         'expires_at',
+        'completed_at',
     ];
 
     protected function casts(): array
@@ -28,7 +31,17 @@ class Order extends Model
         return [
             'total_amount' => 'decimal:2',
             'expires_at' => 'datetime',
+            'completed_at' => 'datetime',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        static::creating(function (Order $order) {
+            if (empty($order->access_token)) {
+                $order->access_token = Str::random(40);
+            }
+        });
     }
 
     public function user(): BelongsTo
@@ -41,8 +54,24 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
-    public function reviews(): HasMany
+    public function isAccessibleBy(?User $user, ?string $token = null, array $sessionOrderCodes = []): bool
     {
-        return $this->hasMany(Review::class);
+        if ($user?->isAdmin()) {
+            return true;
+        }
+
+        if ($user && $this->user_id !== null && (int) $this->user_id === (int) $user->id) {
+            return true;
+        }
+
+        if (in_array($this->order_code, $sessionOrderCodes, true)) {
+            return true;
+        }
+
+        if ($token !== null && $token !== '' && $this->access_token !== null) {
+            return hash_equals((string) $this->access_token, (string) $token);
+        }
+
+        return false;
     }
 }

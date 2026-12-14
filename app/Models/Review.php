@@ -12,7 +12,7 @@ class Review extends Model
             'product_id',
             'order_id',
             'user_id',
-            'reviewer_name',
+            'customer_name',
             'rating',
             'comment',
             'image_path',
@@ -26,6 +26,16 @@ class Review extends Model
             return [
                   'is_verified_purchase' => 'boolean',
             ];
+      }
+
+      public function getReviewerNameAttribute(): string
+      {
+            return (string) ($this->attributes['customer_name'] ?? 'Pembeli');
+      }
+
+      public function setReviewerNameAttribute(?string $value): void
+      {
+            $this->attributes['customer_name'] = $value;
       }
 
       public function product(): BelongsTo

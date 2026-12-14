@@ -2,15 +2,17 @@
 
 namespace App\Livewire;
 
+use App\Actions\CancelOrderAction;
 use App\Models\Order;
 use App\Models\PaymentAccount;
-use App\Models\Product;
 use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Services\CartService;
 use App\Services\ImageOptimizerService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -18,17 +20,39 @@ class OrderDetail extends Component
 {
       use WithFileUploads;
 
+      #[Url(except: '')]
+      public string $token = '';
+
       public Order $order;
       public $paymentProof = null;
       public bool $showCancelConfirmModal = false;
+      public bool $hasAccess = false;
 
       public function mount(Order $order): void
       {
             $this->order = $order->load('items.product');
+            $this->evaluateAccess();
+      }
+
+      private function evaluateAccess(): void
+      {
+            $allowedCodes = session('allowed_order_codes', []);
+            $this->hasAccess = $this->order->isAccessibleBy(Auth::user(), $this->token, $allowedCodes);
+
+            if ($this->hasAccess && ! in_array($this->order->order_code, $allowedCodes, true)) {
+                  $allowedCodes[] = $this->order->order_code;
+                  session(['allowed_order_codes' => array_slice($allowedCodes, -30)]);
+            }
+
+            if (! $this->hasAccess) {
+                  abort(403, 'Akses nota ditolak. Gunakan tautan resmi nota Anda atau masuk ke akun pelanggan.');
+            }
       }
 
       public function uploadProof(ImageOptimizerService $imageOptimizer): void
       {
+            $this->evaluateAccess();
+
             $this->validate([
                   'paymentProof' => ['required', 'image', 'max:3072'],
             ], [
@@ -63,55 +87,25 @@ class OrderDetail extends Component
             });
       }
 
-      public function cancelByCustomer(): void
+      public function cancelByCustomer(?CancelOrderAction $cancelOrder = null): void
       {
+            $this->evaluateAccess();
             $this->showCancelConfirmModal = false;
 
-            $result = DB::transaction(function () {
-                  $freshOrder = Order::with('items')->lockForUpdate()->findOrFail($this->order->id);
+            $cancelOrder ??= app(CancelOrderAction::class);
+            $result = $cancelOrder->execute($this->order->id, 'customer');
 
-                  $canCancelCod = $freshOrder->payment_method === 'cod' && $freshOrder->order_status === 'confirmed';
-                  $canCancelOnline = in_array($freshOrder->payment_method, ['qris', 'transfer'], true)
-                        && $freshOrder->order_status === 'pending'
-                        && $freshOrder->payment_status === 'unpaid';
+            if ($result['ok'] && isset($result['order'])) {
+                  $this->order = $result['order'];
+            }
 
-                  if (! $canCancelCod && ! $canCancelOnline) {
-                        return [
-                              'ok' => false,
-                              'msg' => 'Pesanan sudah diproses atau sedang diverifikasi pembayarannya, tidak dapat dibatalkan langsung.',
-                        ];
-                  }
-
-                  foreach ($freshOrder->items as $item) {
-                        if ($item->product_id) {
-                              $restoreQty = $item->conversion_qty_snapshot * $item->qty;
-                              $product = Product::lockForUpdate()->find($item->product_id);
-                              if ($product) {
-                                    $product->increment('stock_qty', $restoreQty);
-                                    if ($product->sold_count >= $item->qty) {
-                                          $product->decrement('sold_count', $item->qty);
-                                    }
-                                    $product->refresh();
-                                    $product->recordStockLog('cancel_restore', $restoreQty, $freshOrder->order_code, 'Dibatalkan oleh pembeli');
-                              }
-                        }
-                  }
-
-                  $freshOrder->update([
-                        'order_status' => 'cancelled',
-                        'payment_status' => 'cancelled',
-                  ]);
-
-                  $this->order = $freshOrder->fresh('items.product');
-
-                  return ['ok' => true, 'msg' => 'Pesanan berhasil dibatalkan dan stok dikembalikan.'];
-            });
-
-            $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
+            $this->dispatch('toast', message: $result['message'], type: $result['ok'] ? 'success' : 'error');
       }
 
       public function reorder(CartService $cartService): void
       {
+            $this->evaluateAccess();
+
             $res = $cartService->reorderFromOrder($this->order);
 
             if (! $res['success']) {
@@ -175,7 +169,6 @@ class OrderDetail extends Component
                         && $this->order->order_status === 'pending'
                         && $this->order->payment_status === 'unpaid');
 
-            // Daftar ulasan yang sudah dibuat untuk nota ini
             $reviewedByProduct = $this->order->order_status === 'completed'
                   ? Review::where('order_id', $this->order->id)->get()->keyBy('product_id')
                   : collect();
