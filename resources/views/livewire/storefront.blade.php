@@ -31,7 +31,8 @@
                     @endauth
                 </nav>
 
-                <x-shop.cart-button />
+                <x-shop.cart-button class="!hidden md:!grid" />
+                <x-shop.contact-button />
             </div>
 
             <label class="mt-2.5 flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-200 px-4 transition focus-within:border-accent focus-within:bg-base-100">
@@ -134,7 +135,7 @@
                                     @endif
                                 </div>
 
-                                <div class="flex flex-1 flex-col px-2.5 pb-2 pt-2.5">
+                                <div class="flex flex-1 flex-col px-2.5 pb-3 pt-2.5">
                                     <h3 class="line-clamp-2 min-h-[2.5em] text-[13px] font-medium leading-tight">{{ $product->name }}</h3>
                                     <p class="mt-1.5 text-base font-extrabold leading-tight">
                                         Rp{{ number_format($defaultUnit?->price ?? 0, 0, ',', '.') }}
@@ -157,25 +158,6 @@
                                 </div>
                             </a>
 
-                            {{-- Tambah cepat: memakai aksi increment milik komponen keranjang --}}
-                            <div class="px-2.5 pb-2.5">
-                                @if ($soldOut || $stockForUnit <= 0)
-                                    <a href="{{ $url }}" wire:navigate class="shop-btn shop-btn-quiet shop-btn-sm w-full">Lihat</a>
-                                @else
-                                    <button
-                                        type="button"
-                                        x-data="{ busy: false }"
-                                        x-on:click="busy = true; try { await Livewire.getByName('cart-drawer')[0].increment({{ $defaultUnit->id }}) } finally { busy = false }"
-                                        x-bind:disabled="busy"
-                                        wire:offline.attr="disabled"
-                                        class="shop-btn shop-btn-outline shop-btn-sm w-full gap-1"
-                                        aria-label="Tambah {{ $product->name }} {{ $defaultUnit->unit_name }} ke keranjang"
-                                    >
-                                        <span x-show="! busy" class="inline-flex items-center gap-1"><x-shop.icon name="plus" class="size-4" /> Keranjang</span>
-                                        <span x-cloak x-show="busy" class="loading loading-spinner loading-xs"></span>
-                                    </button>
-                                @endif
-                            </div>
                         </article>
                     @endforeach
                 </div>

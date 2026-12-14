@@ -1,132 +1,162 @@
-<div class="space-y-4 pb-6">
-    <div class="bg-base-100 p-4 rounded-2xl shadow-xs border border-base-200 flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <h1 class="font-bold text-lg">Manajemen Akun Pelanggan</h1>
-            <p class="text-xs text-base-content/60">Kelola data pelanggan terdaftar, reset password, atau buat akun baru</p>
-        </div>
-
-        <button type="button" wire:click="openCreateModal" class="btn btn-primary btn-sm rounded-xl font-bold">
-            + Tambah Pelanggan
+<div class="space-y-3">
+    <div class="admin-toolbar flex flex-col gap-2 sm:flex-row lg:justify-between">
+        <label class="flex h-12 shrink-0 items-center sm:flex-1 lg:h-10 lg:max-w-md lg:rounded-lg gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent">
+            <span class="sr-only">Cari pelanggan</span>
+            <x-shop.icon name="search" class="text-base-content/50" />
+            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Nama, nomor WA, atau email" class="min-w-0 flex-1 bg-transparent text-base outline-none">
+        </label>
+        <button type="button" wire:click="openCreateModal" class="shop-btn shop-btn-primary">
+            <x-shop.icon name="plus" /> Tambah pelanggan
         </button>
     </div>
 
-    <input
-        type="search"
-        wire:model.live.debounce.300ms="search"
-        placeholder="Cari nama pelanggan, nomor WA, atau email..."
-        class="input input-bordered input-sm w-full bg-base-100 rounded-xl"
-    />
-
-    <div class="space-y-2.5">
+    <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:hidden">
         @forelse ($customers as $cust)
             @php
                 $displayEmail = str_ends_with((string) $cust->email, '@warungkangkin.local') ? null : $cust->email;
+                $waNum = preg_replace('/^0/', '62', preg_replace('/\D+/', '', (string) $cust->phone));
             @endphp
-            <div wire:key="cust-{{ $cust->id }}" class="bg-base-100 p-4 rounded-2xl border border-base-200 shadow-2xs flex flex-wrap items-center justify-between gap-3">
-                <div class="space-y-1 min-w-0">
-                    <div class="flex items-center gap-2 flex-wrap">
-                        <p class="font-bold text-sm">{{ $cust->name }}</p>
-                        <span class="badge badge-xs badge-ghost font-mono">{{ $cust->phone ?? 'Tanpa WA' }}</span>
+            <article wire:key="cust-{{ $cust->id }}" class="shop-card">
+                <div class="flex items-center gap-3">
+                    <span class="grid size-12 shrink-0 place-items-center rounded-full bg-accent/12 text-lg font-extrabold text-primary">{{ mb_strtoupper(mb_substr($cust->name, 0, 1)) }}</span>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate text-sm font-bold">{{ $cust->name }}</p>
+                        <p class="truncate text-xs text-base-content/60">{{ $cust->phone ?? 'Tanpa nomor WA' }}</p>
+                        @if ($displayEmail)
+                            <p class="truncate text-xs text-base-content/60">{{ $displayEmail }}</p>
+                        @endif
                     </div>
-                    @if ($displayEmail)
-                        <p class="text-xs text-base-content/60">{{ $displayEmail }}</p>
+                    @if ($cust->phone)
+                        <a href="https://wa.me/{{ $waNum }}" target="_blank" rel="noopener" class="shop-iconbtn border border-base-300 text-primary" aria-label="Chat WhatsApp {{ $cust->name }}">
+                            <x-shop.icon name="chat" />
+                        </a>
                     @endif
-                    <p class="text-[11px] text-base-content/70">
-                        Belanja Selesai: <strong>{{ $cust->completed_orders_count }}x</strong> · Total: <strong class="text-primary">Rp {{ number_format((float) ($cust->completed_total_spent ?? 0), 0, ',', '.') }}</strong>
-                    </p>
                 </div>
 
-                <div class="flex items-center gap-1.5">
-                    <button
-                        type="button"
-                        wire:click="openEditModal({{ $cust->id }})"
-                        class="btn btn-xs btn-outline btn-primary rounded-lg font-semibold"
-                    >
-                        ✏️ Edit / Reset Sandi
+                <dl class="mt-3 grid grid-cols-2 gap-3 rounded-xl bg-base-200 px-3 py-2.5 text-[13px]">
+                    <div>
+                        <dt class="text-xs text-base-content/55">Belanja selesai</dt>
+                        <dd class="font-extrabold">{{ $cust->completed_orders_count }} kali</dd>
+                    </div>
+                    <div>
+                        <dt class="text-xs text-base-content/55">Total belanja</dt>
+                        <dd class="font-extrabold">Rp{{ number_format((float) ($cust->completed_total_spent ?? 0), 0, ',', '.') }}</dd>
+                    </div>
+                </dl>
+
+                <div class="mt-3 flex gap-2">
+                    <button type="button" wire:click="openEditModal({{ $cust->id }})" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">
+                        <x-shop.icon name="edit" class="size-4" /> Ubah / reset sandi
                     </button>
-                    <button
-                        type="button"
-                        wire:click="confirmDeleteCustomer({{ $cust->id }})"
-                        class="btn btn-xs btn-ghost text-error rounded-lg"
-                    >
-                        Hapus
+                    <button type="button" wire:click="confirmDeleteCustomer({{ $cust->id }})" class="shop-btn shop-btn-sm text-error">
+                        <x-shop.icon name="trash" class="size-4" /> Hapus
                     </button>
                 </div>
-            </div>
+            </article>
         @empty
-            <div class="bg-base-100 rounded-2xl p-10 text-center shadow-xs space-y-2">
-                <p class="text-3xl">👥</p>
-                <p class="font-bold text-sm">Belum ada akun pelanggan terdaftar</p>
-            </div>
+            <x-admin.empty icon="users" title="Belum ada pelanggan yang cocok" text="Akun yang didaftarkan pembeli akan muncul di sini." />
         @endforelse
     </div>
 
-    <div>
-        {{ $customers->links() }}
+    {{-- Desktop: tabel pelanggan --}}
+    <div class="hidden xl:block">
+        @if ($customers->isEmpty())
+            <x-admin.empty icon="users" title="Tidak ada pelanggan" text="Ubah kata kunci atau tambah pelanggan baru." />
+        @else
+            <div class="admin-panel">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>WhatsApp</th>
+                            <th>Email</th>
+                            <th class="!text-right">Belanja selesai</th>
+                            <th class="!text-right">Total belanja</th>
+                            <th class="!text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($customers as $cust)
+                            @php
+                                $displayEmail = str_ends_with((string) $cust->email, '@warungkangkin.local') ? null : $cust->email;
+                                $waNum = preg_replace('/^0/', '62', preg_replace('/\D+/', '', (string) $cust->phone));
+                            @endphp
+                            <tr wire:key="row-cust-{{ $cust->id }}">
+                                <td class="!align-middle font-bold">{{ $cust->name }}</td>
+                                <td class="!align-middle">
+                                    @if ($cust->phone)
+                                        <a href="https://wa.me/{{ $waNum }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-primary">
+                                            <x-shop.icon name="chat" class="size-4" /> {{ $cust->phone }}
+                                        </a>
+                                    @else
+                                        <span class="text-base-content/45">Belum ada</span>
+                                    @endif
+                                </td>
+                                <td class="!align-middle text-base-content/70 [overflow-wrap:anywhere]">{{ $displayEmail ?? '-' }}</td>
+                                <td class="!align-middle text-right tabular-nums">{{ $cust->completed_orders_count }} kali</td>
+                                <td class="!align-middle text-right font-bold tabular-nums">Rp{{ number_format((float) ($cust->completed_total_spent ?? 0), 0, ',', '.') }}</td>
+                                <td class="!align-middle">
+                                    <div class="flex justify-end gap-1.5">
+                                        <button type="button" wire:click="openEditModal({{ $cust->id }})" class="shop-btn shop-btn-quiet shop-btn-sm">Ubah</button>
+                                        <button type="button" wire:click="confirmDeleteCustomer({{ $cust->id }})" class="shop-btn shop-btn-sm text-error hover:bg-error/8">Hapus</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
-    {{-- Modal Create / Edit Pelanggan --}}
+    {{ $customers->links('components.admin.pagination') }}
+
     @if ($showFormModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div class="bg-base-100 w-full max-w-md rounded-2xl shadow-2xl p-5 space-y-3.5">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-bold text-base">{{ $editingCustomerId ? 'Edit Akun Pelanggan' : 'Buat Akun Pelanggan Baru' }}</h2>
-                    <button type="button" wire:click="$set('showFormModal', false)" class="btn btn-xs btn-circle btn-ghost">✕</button>
+        <x-admin.modal :title="$editingCustomerId ? 'Ubah akun pelanggan' : 'Pelanggan baru'" close="$set('showFormModal', false)" :backdrop="false">
+            <form id="customer-form" wire:submit="saveCustomer" class="space-y-4" novalidate x-data="{ show: false }">
+                <div>
+                    <label for="c-name" class="shop-label">Nama lengkap</label>
+                    <input id="c-name" type="text" wire:model="name" class="shop-input">
+                    @error('name') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                 </div>
-
-                <form wire:submit="saveCustomer" class="space-y-3">
-                    <div>
-                        <label class="label py-0.5 text-xs font-semibold">Nama Lengkap *</label>
-                        <input type="text" wire:model="name" class="input input-bordered input-sm w-full rounded-xl" />
-                        @error('name') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+                <div>
+                    <label for="c-phone" class="shop-label">Nomor WhatsApp</label>
+                    <input id="c-phone" type="tel" inputmode="tel" wire:model="phone" placeholder="081234567890" class="shop-input">
+                    @error('phone') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="c-email" class="shop-label">Email <span class="font-normal text-base-content/50">(opsional)</span></label>
+                    <input id="c-email" type="email" wire:model="email" placeholder="nama@email.com" class="shop-input">
+                    @error('email') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="c-pass" class="shop-label">{{ $editingCustomerId ? 'Password baru (kosongkan jika tetap)' : 'Password' }}</label>
+                    <div class="relative">
+                        <input id="c-pass" type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" wire:model="password" placeholder="Minimal 6 karakter" class="shop-input pr-12">
+                        <button type="button" x-on:click="show = ! show" class="shop-iconbtn absolute right-0.5 top-0.5" :class="show ? 'text-primary' : 'text-base-content/40'" aria-label="Tampilkan atau sembunyikan password">
+                            <x-shop.icon name="eye" />
+                        </button>
                     </div>
+                    @error('password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+            </form>
 
-                    <div>
-                        <label class="label py-0.5 text-xs font-semibold">Nomor WhatsApp *</label>
-                        <input type="tel" wire:model="phone" placeholder="081234567890" class="input input-bordered input-sm w-full rounded-xl" />
-                        @error('phone') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
-                    </div>
-
-                    <div>
-                        <label class="label py-0.5 text-xs font-semibold">Email (Opsional)</label>
-                        <input type="email" wire:model="email" placeholder="nama@email.com" class="input input-bordered input-sm w-full rounded-xl" />
-                        @error('email') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
-                    </div>
-
-                    <div>
-                        <label class="label py-0.5 text-xs font-semibold">
-                            {{ $editingCustomerId ? 'Password Baru (Kosongkan jika tidak diubah)' : 'Password Akun *' }}
-                        </label>
-                        <input type="text" wire:model="password" placeholder="Minimal 6 karakter" class="input input-bordered input-sm w-full rounded-xl" />
-                        @error('password') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
-                    </div>
-
-                    <div class="flex justify-end gap-2 pt-2">
-                        <button type="button" wire:click="$set('showFormModal', false)" class="btn btn-ghost btn-sm rounded-xl">Batal</button>
-                        <button type="submit" class="btn btn-primary btn-sm rounded-xl font-bold">Simpan Akun</button>
-                    </div>
-                </form>
-            </div>
-        </div>
+            <x-slot:footer>
+                <button type="button" wire:click="$set('showFormModal', false)" class="shop-btn shop-btn-quiet">Batal</button>
+                <button type="submit" form="customer-form" wire:loading.attr="disabled" class="shop-btn shop-btn-primary flex-1">Simpan akun</button>
+            </x-slot:footer>
+        </x-admin.modal>
     @endif
 
-    {{-- Modal Konfirmasi Hapus Akun Pelanggan --}}
     @if ($deletingCustomerId)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-            <div class="bg-base-100 w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-3.5 text-center">
-                <p class="text-3xl">⚠️</p>
-                <h3 class="font-extrabold text-base">Hapus Akun Pelanggan?</h3>
-                <p class="text-xs text-base-content/75">
-                    Akun <strong>{{ $deletingCustomerName }}</strong> akan dihapus. Riwayat transaksi & laporan keuangan sebelumnya tetap tersimpan utuh.
-                </p>
-
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button type="button" wire:click="$set('deletingCustomerId', null)" class="btn btn-ghost btn-sm rounded-xl">Batal</button>
-                    <button type="button" wire:click="deleteCustomer" class="btn btn-error btn-sm text-error-content rounded-xl font-bold">
-                        Ya, Hapus Akun
-                    </button>
-                </div>
-            </div>
-        </div>
+        <x-admin.modal title="Hapus akun pelanggan?" close="$set('deletingCustomerId', null)">
+            <p class="text-[13px] leading-relaxed text-base-content/75">
+                Akun <strong>{{ $deletingCustomerName }}</strong> akan dihapus. Riwayat transaksi dan laporan keuangan tetap tersimpan.
+            </p>
+            <x-slot:footer>
+                <button type="button" wire:click="$set('deletingCustomerId', null)" class="shop-btn shop-btn-quiet flex-1">Batal</button>
+                <button type="button" wire:click="deleteCustomer" wire:loading.attr="disabled" class="shop-btn flex-1 bg-error text-error-content">Ya, hapus</button>
+            </x-slot:footer>
+        </x-admin.modal>
     @endif
 </div>

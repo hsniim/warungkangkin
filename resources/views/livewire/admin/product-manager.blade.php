@@ -1,146 +1,169 @@
-<div class="space-y-4">
-    {{-- Header & Tombol Tambah --}}
-    <div class="flex items-center justify-between gap-2">
-        <div>
-            <h1 class="font-bold text-lg">Produk & Stok</h1>
-            <p class="text-xs text-base-content/60">Atur harga eceran/dus dan restok barang warung</p>
-        </div>
-
-        <div class="flex gap-1.5">
-            <button type="button" wire:click="$set('showCategoryModal', true)" class="btn btn-sm bg-base-100 border-base-300 rounded-xl">
-                + Kategori
-            </button>
-            <button type="button" wire:click="openCreateModal" class="btn btn-sm btn-primary rounded-xl font-bold">
-                + Produk
-            </button>
-        </div>
-    </div>
-
-    {{-- Filter & Pencarian --}}
-    <div class="space-y-2">
-        <div class="flex gap-2">
-            <input
-                type="search"
-                wire:model.live.debounce.300ms="search"
-                placeholder="Cari nama produk..."
-                class="input input-bordered input-sm flex-1 bg-base-100 rounded-xl"
-            />
-
-            <select wire:model.live="categoryFilter" class="select select-bordered select-sm bg-base-100 rounded-xl max-w-[160px]">
-                <option value="">Semua Kategori</option>
-                @foreach ($categories as $cat)
-                    <option value="{{ $cat->id }}">{{ $cat->icon }} {{ $cat->name }}</option>
-                @endforeach
-            </select>
-        </div>
-
-        <button
-            type="button"
-            wire:click="$toggle('onlyLowStock')"
-            class="btn btn-xs rounded-full {{ $onlyLowStock ? 'btn-warning font-bold' : 'bg-base-100 border-base-300' }}"
-        >
-            ⚠️ Stok Menipis ({{ $lowStockCount }})
+<div class="space-y-3" x-data x-init="if (new URLSearchParams(location.search).get('filter') === 'low_stock') $wire.set('onlyLowStock', true)">
+    {{-- Aksi --}}
+    <div class="flex gap-2">
+        <button type="button" wire:click="openCreateModal" class="shop-btn shop-btn-primary flex-1 sm:flex-none">
+            <x-shop.icon name="plus" /> Tambah produk
+        </button>
+        <button type="button" wire:click="openCategoryModal" class="shop-btn shop-btn-quiet" title="Tambah, ubah nama, atau hapus kategori">
+            <x-shop.icon name="edit" class="size-4" /> Kategori
         </button>
     </div>
 
-    {{-- Daftar Produk --}}
-    <div class="space-y-2.5">
-        @forelse ($products as $product)
-            @php
-                $isLow = $product->stock_qty <= $product->min_stock_alert;
-            @endphp
+    {{-- Pencarian & filter --}}
+    <div class="admin-toolbar space-y-2">
+        <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent lg:h-10 lg:max-w-md lg:rounded-lg">
+            <span class="sr-only">Cari produk</span>
+            <x-shop.icon name="search" class="text-base-content/50" />
+            <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cari nama produk" class="min-w-0 flex-1 bg-transparent text-base outline-none">
+        </label>
 
-            <div wire:key="adm-prod-{{ $product->id }}" class="bg-base-100 p-3.5 rounded-2xl shadow-xs border {{ $isLow ? 'border-warning/60' : 'border-base-200' }} space-y-2.5">
+        <div class="no-scrollbar flex gap-2 overflow-x-auto lg:flex-wrap">
+            <button type="button" wire:click="$toggle('onlyLowStock')" aria-pressed="{{ $onlyLowStock ? 'true' : 'false' }}" class="shop-chip {{ $onlyLowStock ? '!border-warning bg-warning/20 text-warning-content' : '' }}">
+                <x-shop.icon name="alert" class="size-4" /> Stok menipis {{ $lowStockCount }}
+            </button>
+            <button type="button" wire:click="$set('categoryFilter', '')" class="shop-chip {{ $categoryFilter === '' ? 'shop-chip-active' : '' }}">Semua</button>
+            @foreach ($categories as $cat)
+                <button type="button" wire:key="f-cat-{{ $cat->id }}" wire:click="$set('categoryFilter', '{{ $cat->id }}')" class="shop-chip {{ $categoryFilter == $cat->id ? 'shop-chip-active' : '' }}">{{ $cat->icon }} {{ $cat->name }}</button>
+            @endforeach
+        </div>
+    </div>
+
+    {{-- Daftar produk --}}
+    <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:hidden" wire:loading.class="opacity-50" wire:target="search, categoryFilter, onlyLowStock">
+        @forelse ($products as $product)
+            @php $isLow = $product->stock_qty <= $product->min_stock_alert; @endphp
+
+            <article wire:key="adm-prod-{{ $product->id }}" class="shop-card {{ $isLow ? '!border-warning' : '' }}">
                 <div class="flex items-start gap-3">
-                    {{-- Thumbnail --}}
-                    <div class="w-14 h-14 rounded-xl bg-base-200 flex items-center justify-center shrink-0 overflow-hidden">
+                    <div class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-base-200">
                         @if ($product->image_path)
-                            <img src="{{ asset('storage/' . $product->image_path) }}" alt="{{ $product->name }}" class="w-full h-full object-cover">
+                            <img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}">
                         @else
-                            <span class="text-2xl">{{ $product->category->icon ?? '📦' }}</span>
+                            <span class="text-3xl">{{ $product->category->icon ?? '📦' }}</span>
                         @endif
                     </div>
 
-                    <div class="flex-1 min-w-0">
-                        <div class="flex items-start justify-between gap-2">
-                            <h3 class="font-bold text-sm leading-snug truncate">{{ $product->name }}</h3>
-                            <span class="badge badge-xs shrink-0 {{ $product->is_active ? 'badge-success' : 'badge-ghost' }}">
-                                {{ $product->is_active ? 'Aktif' : 'Disembunyikan' }}
+                    <div class="min-w-0 flex-1">
+                        <h2 class="line-clamp-2 text-sm font-bold leading-snug">{{ $product->name }}</h2>
+                        <p class="truncate text-xs text-base-content/55">{{ $product->category->name }}</p>
+                        <p class="mt-1 flex flex-wrap items-center gap-1.5">
+                            <span class="shop-pill {{ $isLow ? 'bg-warning/25 text-warning-content' : 'bg-accent/12 text-primary' }}">
+                                {{ $isLow ? 'Menipis: ' : 'Stok ' }}{{ $product->formatted_stock }}
                             </span>
-                        </div>
-
-                        <p class="text-xs text-base-content/60 mt-0.5">
-                            {{ $product->category->name }} · Total Stok Gudang:
-                            <strong class="{{ $isLow ? 'text-error' : 'text-base-content' }}">
-                                {{ $product->formatted_stock }}
-                            </strong>
-                            @if ($product->base_unit === 'gram' && $product->stock_qty >= 1000)
-                                <span class="text-base-content/50">({{ number_format($product->stock_qty, 0, ',', '.') }} gram)</span>
-                            @endif
+                            @unless ($product->is_active)
+                                <span class="shop-pill bg-base-300">Disembunyikan</span>
+                            @endunless
                         </p>
-
-                        {{-- Daftar Harga & Ketersediaan Stok per Satuan --}}
-                        <div class="flex flex-wrap gap-1.5 mt-2">
-                            @foreach ($product->units as $unit)
-                                @php
-                                    $unitAvailable = $unit->conversion_qty > 0
-                                        ? (int) floor($product->stock_qty / $unit->conversion_qty)
-                                        : 0;
-                                @endphp
-                                <div class="text-[11px] px-2.5 py-1 rounded-lg bg-base-200/80 border border-base-300/60 flex items-center gap-1.5">
-                                    <span>{{ $unit->unit_name }}:</span>
-                                    <strong>Rp {{ number_format($unit->price, 0, ',', '.') }}</strong>
-                                    <span class="px-1.5 py-0.2 rounded font-semibold {{ $unitAvailable > 0 ? 'bg-success/15 text-success' : 'bg-error/15 text-error' }}">
-                                        Stok: {{ $unitAvailable }}
-                                    </span>
-                                </div>
-                            @endforeach
-                        </div>
                     </div>
                 </div>
 
-                {{-- Aksi Cepat --}}
-                <div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-base-200">
-                    <button
-                        type="button"
-                        wire:click="openRestock({{ $product->id }})"
-                        class="btn btn-xs btn-primary rounded-lg font-semibold"
-                    >
-                        + Restok
-                    </button>
+                <ul class="mt-3 divide-y divide-base-300 rounded-xl border border-base-300 text-[13px]">
+                    @foreach ($product->units as $unit)
+                        @php $unitAvailable = $unit->conversion_qty > 0 ? (int) floor($product->stock_qty / $unit->conversion_qty) : 0; @endphp
+                        <li class="flex items-center gap-3 px-3 py-2">
+                            <span class="min-w-0 flex-1 truncate">{{ $unit->unit_name }}</span>
+                            <strong>Rp{{ number_format($unit->price, 0, ',', '.') }}</strong>
+                            <span class="w-14 text-right text-xs font-semibold {{ $unitAvailable > 0 ? 'text-base-content/55' : 'text-error' }}">{{ $unitAvailable > 0 ? 'sisa ' . $unitAvailable : 'habis' }}</span>
+                        </li>
+                    @endforeach
+                </ul>
 
-                    <button
-                        type="button"
-                        wire:click="openEditModal({{ $product->id }})"
-                        class="btn btn-xs bg-base-100 border-base-300 rounded-lg"
-                    >
-                        ✏️ Edit
+                <div class="mt-3 flex items-center gap-2">
+                    <button type="button" wire:click="openRestock({{ $product->id }})" class="shop-btn shop-btn-primary shop-btn-sm flex-1">
+                        <x-shop.icon name="plus" class="size-4" /> Restok
                     </button>
-
-                    <button
-                        type="button"
-                        wire:click="openStockHistory({{ $product->id }})"
-                        class="btn btn-xs bg-base-100 border-base-300 rounded-lg"
-                    >
-                        📜 Riwayat Stok
+                    <button type="button" wire:click="openEditModal({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">
+                        <x-shop.icon name="edit" class="size-4" /> Ubah
                     </button>
-
-                    <button
-                        type="button"
-                        wire:click="toggleActive({{ $product->id }})"
-                        class="btn btn-xs btn-ghost ml-auto text-base-content/70"
-                    >
-                        {{ $product->is_active ? 'Sembunyikan' : 'Tampilkan' }}
+                    <button type="button" wire:click="openStockHistory({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm !px-2.5" aria-label="Riwayat stok {{ $product->name }}">
+                        <x-shop.icon name="history" class="size-4" />
                     </button>
                 </div>
-            </div>
+                <button type="button" wire:click="toggleActive({{ $product->id }})" class="mt-1 w-full cursor-pointer py-2 text-xs font-semibold text-base-content/55">
+                    {{ $product->is_active ? 'Sembunyikan dari katalog' : 'Tampilkan di katalog' }}
+                </button>
+            </article>
         @empty
-            <div class="bg-base-100 rounded-2xl p-8 text-center shadow-xs">
-                <p class="text-3xl mb-2">📦</p>
-                <p class="font-semibold text-sm">Belum ada produk yang cocok</p>
-            </div>
+            <x-admin.empty icon="box" title="Tidak ada produk yang cocok" text="Ubah kata kunci atau filter, atau tambah produk baru." />
         @endforelse
     </div>
+
+    {{-- Desktop: tabel produk --}}
+    <div class="hidden xl:block" wire:loading.class="opacity-50" wire:target="search, categoryFilter, onlyLowStock">
+        @if ($products->isEmpty())
+            <x-admin.empty icon="box" title="Tidak ada produk yang cocok" text="Ubah kata kunci atau filter, atau tambah produk baru." />
+        @else
+            <div class="admin-panel">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Produk</th>
+                            <th>Stok</th>
+                            <th>Satuan &amp; harga</th>
+                            <th>Katalog</th>
+                            <th class="!text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($products as $product)
+                            @php $isLow = $product->stock_qty <= $product->min_stock_alert; @endphp
+                            <tr wire:key="row-prod-{{ $product->id }}">
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-base-200">
+                                            @if ($product->image_path)
+                                                <img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}">
+                                            @else
+                                                <span class="text-2xl">{{ $product->category->icon ?? '📦' }}</span>
+                                            @endif
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="font-bold">{{ $product->name }}</p>
+                                            <p class="text-xs text-base-content/55">{{ $product->category->name }}</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="whitespace-nowrap">
+                                    <span class="shop-pill {{ $isLow ? 'bg-warning/25 text-warning-content' : 'bg-accent/12 text-primary' }}">
+                                        {{ $isLow ? 'Menipis: ' : '' }}{{ $product->formatted_stock }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <ul class="space-y-0.5">
+                                        @foreach ($product->units as $unit)
+                                            @php $unitAvailable = $unit->conversion_qty > 0 ? (int) floor($product->stock_qty / $unit->conversion_qty) : 0; @endphp
+                                            <li class="flex items-baseline gap-3">
+                                                <span class="min-w-24 flex-1">{{ $unit->unit_name }}</span>
+                                                <strong class="whitespace-nowrap tabular-nums">Rp{{ number_format($unit->price, 0, ',', '.') }}</strong>
+                                                <span class="w-14 whitespace-nowrap text-right text-xs {{ $unitAvailable > 0 ? 'text-base-content/50' : 'font-semibold text-error' }}">{{ $unitAvailable > 0 ? 'sisa ' . $unitAvailable : 'habis' }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </td>
+                                <td>
+                                    <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+                                        <input type="checkbox" wire:click="toggleActive({{ $product->id }})" @checked($product->is_active) class="toggle toggle-primary toggle-sm" aria-label="Tampilkan {{ $product->name }} di katalog">
+                                        {{ $product->is_active ? 'Tampil' : 'Disembunyikan' }}
+                                    </label>
+                                </td>
+                                <td>
+                                    <div class="flex justify-end gap-1.5">
+                                        <button type="button" wire:click="openRestock({{ $product->id }})" class="shop-btn shop-btn-primary shop-btn-sm">Restok</button>
+                                        <button type="button" wire:click="openEditModal({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm">Ubah</button>
+                                        <button type="button" wire:click="openStockHistory({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm !px-2" aria-label="Riwayat stok {{ $product->name }}" title="Riwayat stok">
+                                            <x-shop.icon name="history" class="size-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
+    </div>
+
+    {{ $products->links('components.admin.pagination') }}
 
     {{-- Modal Form Tambah / Edit Produk Terpandu (Dengan Backdrop Lock) --}}
     @if ($showProductModal)
@@ -157,43 +180,39 @@
             }
         @endphp
 
-        <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 p-0 sm:p-4">
-            <div class="bg-base-100 w-full max-w-xl rounded-t-3xl sm:rounded-2xl shadow-2xl max-h-[92vh] flex flex-col">
-                {{-- Header Modal --}}
-                <div class="px-5 py-3.5 border-b border-base-200 flex items-center justify-between shrink-0">
-                    <div>
-                        <h2 class="font-bold text-base">{{ $editingProductId ? 'Edit Produk & Harga' : 'Tambah Produk Baru' }}</h2>
-                        <p class="text-[11px] text-base-content/60">Ikuti urutan langkah 1 sampai 3 di bawah ini</p>
-                    </div>
-                    <button type="button" wire:click="$set('showProductModal', false)" class="btn btn-xs btn-circle btn-ghost">✕</button>
-                </div>
-
-                {{-- Body Form --}}
-                <form wire:submit="saveProduct" class="p-5 overflow-y-auto space-y-4 flex-1">
+        <x-admin.modal
+            :title="$editingProductId ? 'Ubah produk' : 'Produk baru'"
+            subtitle="Isi 3 bagian: barang, harga, stok"
+            close="$set('showProductModal', false)"
+            confirm-close="Isian yang belum disimpan akan hilang."
+            :backdrop="false"
+            :wide="true"
+        >
+                <form id="product-form" wire:submit="saveProduct" class="space-y-5" novalidate>
                     {{-- Bagian 1: Identitas Barang --}}
                     <div class="space-y-3">
                         <div class="flex items-center justify-between">
-                            <p class="text-xs font-extrabold uppercase tracking-wider text-primary">1. Informasi Barang</p>
+                            <p class="shop-title">1. Barang</p>
                             <label class="flex items-center gap-2 text-xs cursor-pointer">
                                 <span class="font-medium">Tampil di Katalog</span>
-                                <input type="checkbox" wire:model="is_active" class="toggle toggle-primary toggle-xs" />
+                                <input type="checkbox" wire:model="is_active" class="toggle toggle-primary toggle-sm" />
                             </label>
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold mb-1">Nama Produk *</label>
+                            <label class="shop-label">Nama Produk *</label>
                             <input
                                 type="text"
                                 wire:model="name"
                                 placeholder="Contoh: Indomie Mi Goreng Original 85g / Beras Ramos"
-                                class="input input-bordered input-sm w-full rounded-xl"
+                                class="shop-input"
                             />
-                            @error('name') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+                            @error('name') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold mb-1">Kategori *</label>
-                            <select wire:model="category_id" class="select select-bordered select-sm w-full rounded-xl">
+                            <label class="shop-label">Kategori *</label>
+                            <select wire:model="category_id" class="shop-input">
                                 @foreach ($categories as $cat)
                                     <option value="{{ $cat->id }}">{{ $cat->icon }} {{ $cat->name }}</option>
                                 @endforeach
@@ -203,14 +222,14 @@
                         {{-- Pilihan Tipe Barang (Hanya saat Tambah Baru, terkunci saat Edit) --}}
                         @if (! $editingProductId)
                             <div class="space-y-2">
-                                <label class="block text-xs font-semibold">Cara Hitung Stok Barang Ini *</label>
+                                <label class="shop-label">Cara Hitung Stok Barang Ini *</label>
                                 <div class="grid grid-cols-2 gap-2">
                                     <button
                                         type="button"
                                         wire:click="setProductType('unit')"
                                         class="p-2.5 rounded-xl border text-left transition cursor-pointer {{ $productType === 'unit' ? 'border-primary bg-primary/10' : 'border-base-300 bg-base-100' }}"
                                     >
-                                        <p class="font-bold text-xs">📦 Satuan / Kemasan</p>
+                                        <p class="font-bold text-xs">Satuan / kemasan</p>
                                         <p class="text-[11px] text-base-content/60 mt-0.5">Pcs, bungkus, renceng, dus, botol</p>
                                     </button>
 
@@ -219,20 +238,20 @@
                                         wire:click="setProductType('weight')"
                                         class="p-2.5 rounded-xl border text-left transition cursor-pointer {{ $productType === 'weight' ? 'border-primary bg-primary/10' : 'border-base-300 bg-base-100' }}"
                                     >
-                                        <p class="font-bold text-xs">⚖️ Timbangan (Gram / Kg)</p>
+                                        <p class="font-bold text-xs">Timbangan (gram / kg)</p>
                                         <p class="text-[11px] text-base-content/60 mt-0.5">Beras, telur curah, gula kiloan</p>
                                     </button>
                                 </div>
 
                                 @if ($productType === 'unit')
                                     <div class="pt-1 space-y-1.5">
-                                        <label class="block text-xs font-semibold">Satuan Terkecil Barang Ini *</label>
+                                        <label class="shop-label">Satuan Terkecil Barang Ini *</label>
                                         <div class="flex flex-wrap gap-1.5">
                                             @foreach (['pcs', 'bungkus', 'sachet', 'botol', 'pouch', 'butir'] as $preset)
                                                 <button
                                                     type="button"
                                                     wire:click="$set('base_unit', '{{ $preset }}')"
-                                                    class="btn btn-xs rounded-lg {{ strtolower($base_unit) === $preset ? 'btn-neutral' : 'bg-base-200 border-0' }}"
+                                                    class="shop-chip {{ strtolower($base_unit) === $preset ? 'shop-chip-active' : '' }}"
                                                 >
                                                     {{ $preset }}
                                                 </button>
@@ -240,9 +259,9 @@
                                         </div>
                                         <input
                                             type="text"
-                                            wire:model.live="base_unit"
+                                            wire:model.live.debounce.400ms="base_unit"
                                             placeholder="Atau ketik satuan terkecil lainnya..."
-                                            class="input input-bordered input-xs w-full rounded-lg mt-1"
+                                            class="shop-input mt-1"
                                         />
                                     </div>
                                 @else
@@ -259,12 +278,12 @@
                         @endif
 
                         <div>
-                            <label class="block text-xs font-semibold mb-1">Deskripsi Produk (Opsional)</label>
+                            <label class="shop-label">Deskripsi Produk (Opsional)</label>
                             <textarea
                                 wire:model="description"
                                 rows="2"
                                 placeholder="Tulis keterangan kualitas barang, ukuran kemasan, atau catatan untuk pembeli..."
-                                class="textarea textarea-bordered textarea-sm w-full rounded-xl"
+                                class="shop-input"
                             ></textarea>
                         </div>
 
@@ -285,7 +304,7 @@
                                 }
                             }"
                         >
-                            <label class="block text-xs font-semibold mb-1">Foto Produk (Otomatis dikompres)</label>
+                            <label class="shop-label">Foto Produk (Otomatis dikompres)</label>
                             <div class="flex items-center gap-3">
                                 @if ($photo)
                                     <img src="{{ $photo->temporaryUrl() }}" alt="Preview" class="w-12 h-12 rounded-xl object-cover border border-base-300 shrink-0">
@@ -296,14 +315,18 @@
                                             type="button"
                                             wire:click="markRemoveExistingPhoto"
                                             title="Hapus foto produk"
-                                            class="badge badge-error badge-xs absolute -top-1.5 -right-1.5 cursor-pointer"
+                                            class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-xs text-neutral-content"
                                         >✕</button>
                                     </div>
                                 @endif
-                                <input type="file" x-on:change="handleProductPhoto($event)" accept="image/*" class="file-input file-input-bordered file-input-xs w-full rounded-xl" />
+                                <label class="shop-btn shop-btn-quiet flex-1 has-focus-visible:outline-2 has-focus-visible:outline-accent">
+                                    <x-shop.icon name="camera" />
+                                    {{ $photo || ($existingImagePath && ! $removeExistingPhoto) ? 'Ganti foto' : 'Pilih foto' }}
+                                    <input type="file" x-on:change="handleProductPhoto($event)" accept="image/*" class="sr-only">
+                                </label>
                             </div>
                             <p x-show="compressing" style="display: none;" class="text-[11px] text-info mt-1">Mengoptimalkan ukuran foto...</p>
-                            @error('photo') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+                            @error('photo') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                         </div>
                     </div>
 
@@ -311,10 +334,10 @@
                     <div class="pt-3 border-t border-base-200 space-y-2.5">
                         <div class="flex items-center justify-between gap-2">
                             <div>
-                                <p class="text-xs font-extrabold uppercase tracking-wider text-primary">2. Variasi Satuan & Harga Jual *</p>
+                                <p class="shop-title">2. Satuan & harga jual</p>
                                 <p class="text-[11px] text-base-content/60">Atur pilihan kemasan/ukuran yang tampil di pembeli</p>
                             </div>
-                            <button type="button" wire:click="addUnitRow" class="btn btn-xs btn-outline btn-primary rounded-lg shrink-0">
+                            <button type="button" wire:click="addUnitRow" class="shop-btn shop-btn-outline shop-btn-sm shrink-0">
                                 + Tambah Satuan
                             </button>
                         </div>
@@ -323,11 +346,11 @@
                         @if ($productType === 'weight' || $base_unit === 'gram')
                             <div class="flex flex-wrap items-center gap-1.5 bg-base-200/60 p-2 rounded-xl">
                                 <span class="text-[11px] font-semibold text-base-content/70 mr-1">Tambah Cepat:</span>
-                                <button type="button" wire:click="addQuickWeightUnit('250 Gram (1/4 Kg)', 250)" class="btn btn-xs bg-base-100 border-base-300 rounded-lg">+ 1/4 Kg</button>
-                                <button type="button" wire:click="addQuickWeightUnit('500 Gram (1/2 Kg)', 500)" class="btn btn-xs bg-base-100 border-base-300 rounded-lg">+ 1/2 Kg</button>
-                                <button type="button" wire:click="addQuickWeightUnit('1 Kg', 1000)" class="btn btn-xs bg-base-100 border-base-300 rounded-lg">+ 1 Kg</button>
-                                <button type="button" wire:click="addQuickWeightUnit('5 Kg', 5000)" class="btn btn-xs bg-base-100 border-base-300 rounded-lg">+ 5 Kg</button>
-                                <button type="button" wire:click="addQuickWeightUnit('1 Karung (25 Kg)', 25000)" class="btn btn-xs bg-base-100 border-base-300 rounded-lg">+ 25 Kg</button>
+                                <button type="button" wire:click="addQuickWeightUnit('250 Gram (1/4 Kg)', 250)" class="shop-chip">+ 1/4 Kg</button>
+                                <button type="button" wire:click="addQuickWeightUnit('500 Gram (1/2 Kg)', 500)" class="shop-chip">+ 1/2 Kg</button>
+                                <button type="button" wire:click="addQuickWeightUnit('1 Kg', 1000)" class="shop-chip">+ 1 Kg</button>
+                                <button type="button" wire:click="addQuickWeightUnit('5 Kg', 5000)" class="shop-chip">+ 5 Kg</button>
+                                <button type="button" wire:click="addQuickWeightUnit('1 Karung (25 Kg)', 25000)" class="shop-chip">+ 25 Kg</button>
                             </div>
                         @endif
 
@@ -351,61 +374,58 @@
                                             name="default_unit"
                                             wire:click="setDefaultUnit({{ $index }})"
                                             {{ !empty($unit['is_default']) ? 'checked' : '' }}
-                                            class="radio radio-primary radio-xs"
+                                            class="radio radio-primary radio-sm"
                                         />
                                         <span class="font-bold">Satuan #{{ $index + 1 }} {{ !empty($unit['is_default']) ? '(Harga Utama di Katalog)' : '' }}</span>
                                     </label>
 
                                     @if (count($units) > 1)
-                                        <button
-                                            type="button"
-                                            wire:click="removeUnitRow({{ $index }})"
-                                            @if (!empty($unit['has_orders']))
-                                                wire:confirm="Satuan ini pernah dipakai di nota pesanan lama. Yakin ingin menghapusnya?"
-                                            @endif
-                                            class="btn btn-ghost btn-xs text-error h-6 min-h-0 px-2"
-                                        >
-                                            Hapus
-                                        </button>
+                                        @if (! empty($unit['has_orders']))
+                                            <button type="button" wire:key="del-used-{{ $index }}" x-on:click="$store.dialog.ask({ title: 'Hapus satuan ini?', text: 'Satuan ini pernah dipakai di nota pesanan lama.', ok: 'Ya, hapus', danger: true, action: () => $wire.removeUnitRow({{ $index }}) })" class="shop-btn shop-btn-sm text-error">Hapus</button>
+                                        @else
+                                            <button type="button" wire:key="del-{{ $index }}" wire:click="removeUnitRow({{ $index }})" class="shop-btn shop-btn-sm text-error">Hapus</button>
+                                        @endif
                                     @endif
                                 </div>
 
-                                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-3 [&>div:first-child]:col-span-2 sm:[&>div:first-child]:col-span-1">
                                     <div>
-                                        <label class="block text-[11px] font-semibold text-base-content/80 mb-1">
+                                        <label class="shop-label">
                                             Nama Satuan Jual *
                                         </label>
                                         <input
                                             type="text"
-                                            wire:model.live="units.{{ $index }}.unit_name"
+                                            wire:model.live.debounce.400ms="units.{{ $index }}.unit_name"
                                             placeholder="Cth: 1 Dus (40 Bks)"
-                                            class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8"
+                                            class="shop-input"
                                         />
                                     </div>
 
                                     <div>
-                                        <label class="block text-[11px] font-semibold text-base-content/80 mb-1">
+                                        <label class="shop-label">
                                             Isi ({{ $base_unit ?: 'unit' }}) *
                                         </label>
                                         <input
                                             type="number"
-                                            wire:model.live="units.{{ $index }}.conversion_qty"
+                                            inputmode="numeric"
+                                            wire:model.live.debounce.400ms="units.{{ $index }}.conversion_qty"
                                             min="1"
                                             placeholder="Cth: 40"
-                                            class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8"
+                                            class="shop-input"
                                         />
                                     </div>
 
                                     <div>
-                                        <label class="block text-[11px] font-semibold text-base-content/80 mb-1">
+                                        <label class="shop-label">
                                             Harga Jual (Rp) *
                                         </label>
                                         <input
                                             type="number"
-                                            wire:model.live="units.{{ $index }}.price"
+                                            inputmode="numeric"
+                                            wire:model.live.debounce.400ms="units.{{ $index }}.price"
                                             min="100"
                                             placeholder="Cth: 126000"
-                                            class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8"
+                                            class="shop-input"
                                         />
                                     </div>
                                 </div>
@@ -424,20 +444,20 @@
 
                                 @if ($isPriceAnomaly)
                                     <p class="text-[11px] text-warning font-semibold">
-                                        ⚠️ Periksa kembali: Harga satuan besar ini (Rp {{ number_format($pricePerBase, 0, ',', '.') }}/{{ $base_unit }}) lebih mahal daripada harga eceran (Rp {{ number_format($smallestUnitPricePerBase, 0, ',', '.') }}/{{ $base_unit }}).
+                                        Periksa kembali: Harga satuan besar ini (Rp {{ number_format($pricePerBase, 0, ',', '.') }}/{{ $base_unit }}) lebih mahal daripada harga eceran (Rp {{ number_format($smallestUnitPricePerBase, 0, ',', '.') }}/{{ $base_unit }}).
                                     </p>
                                 @endif
 
-                                @error("units.{$index}.unit_name") <p class="text-error text-[11px]">{{ $message }}</p> @enderror
-                                @error("units.{$index}.conversion_qty") <p class="text-error text-[11px]">{{ $message }}</p> @enderror
-                                @error("units.{$index}.price") <p class="text-error text-[11px]">{{ $message }}</p> @enderror
+                                @error("units.{$index}.unit_name") <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                                @error("units.{$index}.conversion_qty") <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                                @error("units.{$index}.price") <p class="shop-error" data-error>{{ $message }}</p> @enderror
                             </div>
                         @endforeach
                     </div>
 
                     {{-- Bagian 3: Stok Gudang (Berbeda antara Tambah Baru vs Edit Produk) --}}
                     <div class="pt-3 border-t border-base-200 space-y-3">
-                        <p class="text-xs font-extrabold uppercase tracking-wider text-primary">3. Pengaturan Stok Gudang</p>
+                        <p class="shop-title">3. Stok gudang</p>
 
                         @if (! $editingProductId)
                             {{-- Mode Tambah Produk Baru: Hitung Stok Awal Otomatis --}}
@@ -446,8 +466,8 @@
 
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <div>
-                                        <label class="block text-[11px] font-semibold mb-1">Satuan Input Stok</label>
-                                        <select wire:model.live="initialStockUnitIndex" class="select select-bordered select-xs w-full bg-base-100 rounded-lg h-8">
+                                        <label class="shop-label">Satuan Input Stok</label>
+                                        <select wire:model.live="initialStockUnitIndex" class="shop-input">
                                             <option value="base">Satuan Dasar ({{ $base_unit ?: 'unit' }})</option>
                                             @foreach ($units as $idx => $uOpt)
                                                 @if (!empty($uOpt['unit_name']))
@@ -460,12 +480,13 @@
                                     </div>
 
                                     <div>
-                                        <label class="block text-[11px] font-semibold mb-1">Jumlah Stok Awal</label>
+                                        <label class="shop-label">Jumlah Stok Awal</label>
                                         <input
                                             type="number"
-                                            wire:model.live="initialStockMultiplier"
+                                            inputmode="numeric"
+                                            wire:model.live.debounce.400ms="initialStockMultiplier"
                                             min="0"
-                                            class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8"
+                                            class="shop-input"
                                         />
                                     </div>
                                 </div>
@@ -477,7 +498,7 @@
                                         ({{ rtrim(rtrim(number_format($computedInit / 1000, 2, ',', '.'), '0'), ',') }} kg)
                                     @endif
                                 </div>
-                                @error('initialStockMultiplier') <p class="text-error text-xs">{{ $message }}</p> @enderror
+                                @error('initialStockMultiplier') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                             </div>
                         @else
                             {{-- Mode Edit Produk: Stok Terkunci + Opsi Koreksi Opname --}}
@@ -494,39 +515,40 @@
                                     </div>
 
                                     <label class="flex items-center gap-1.5 text-xs cursor-pointer">
-                                        <input type="checkbox" wire:model.live="enableStockCorrection" class="checkbox checkbox-warning checkbox-xs" />
+                                        <input type="checkbox" wire:model.live="enableStockCorrection" class="checkbox checkbox-warning checkbox-sm" />
                                         <span class="font-semibold text-warning-content">Koreksi Opname</span>
                                     </label>
                                 </div>
 
                                 @if (! $enableStockCorrection)
                                     <p class="text-[11px] text-base-content/60">
-                                        Untuk menambah stok barang kulakan, gunakan tombol <strong>+ Restok</strong> di halaman daftar produk agar tercatat rapi di riwayat.
+                                        Untuk menambah stok barang kulakan, gunakan tombol <strong>Restok</strong> di halaman daftar produk agar tercatat rapi di riwayat.
                                     </p>
                                 @else
                                     <div class="pt-2 border-t border-base-300 space-y-2">
                                         <div>
-                                            <label class="block text-[11px] font-semibold mb-1">
+                                            <label class="shop-label">
                                                 Stok Fisik Sebenarnya ({{ $base_unit }}) *
                                             </label>
                                             <input
                                                 type="number"
+                                            inputmode="numeric"
                                                 wire:model="correctedStockQty"
                                                 min="0"
-                                                class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8"
+                                                class="shop-input"
                                             />
-                                            @error('correctedStockQty') <p class="text-error text-[11px]">{{ $message }}</p> @enderror
+                                            @error('correctedStockQty') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                                         </div>
 
                                         <div>
-                                            <label class="block text-[11px] font-semibold mb-1">Alasan Koreksi Stok *</label>
+                                            <label class="shop-label">Alasan Koreksi Stok *</label>
                                             <input
                                                 type="text"
                                                 wire:model="correctionReason"
                                                 placeholder="Contoh: Selisih hitung rak / 2 bungkus rusak"
-                                                class="input input-bordered input-xs w-full bg-base-100 rounded-lg h-8"
+                                                class="shop-input"
                                             />
-                                            @error('correctionReason') <p class="text-error text-[11px]">{{ $message }}</p> @enderror
+                                            @error('correctionReason') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                                         </div>
                                     </div>
                                 @endif
@@ -534,31 +556,31 @@
                         @endif
 
                         <div>
-                            <label class="block text-xs font-semibold mb-1">Batas Peringatan Stok Menipis ({{ $base_unit }}) *</label>
+                            <label class="shop-label">Batas Peringatan Stok Menipis ({{ $base_unit }}) *</label>
                             <input
                                 type="number"
+                                            inputmode="numeric"
                                 wire:model="min_stock_alert"
                                 min="0"
-                                class="input input-bordered input-sm w-full rounded-xl"
+                                class="shop-input"
                             />
                             <p class="text-[11px] text-base-content/60 mt-1">
                                 Produk akan ditandai kuning jika sisa stok &le; angka ini.
                             </p>
-                            @error('min_stock_alert') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
+                            @error('min_stock_alert') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                         </div>
                     </div>
 
-                    <div class="pt-2 sticky bottom-0 bg-base-100 pb-1 flex gap-2">
-                        <button type="button" wire:click="$set('showProductModal', false)" class="btn btn-ghost btn-sm rounded-xl">
-                            Batal
-                        </button>
-                        <button type="submit" wire:loading.attr="disabled" class="btn btn-primary btn-sm flex-1 h-10 rounded-xl font-bold">
-                            Simpan Produk
-                        </button>
-                    </div>
                 </form>
-            </div>
-        </div>
+
+            <x-slot:footer>
+                <button type="button" x-on:click="$store.dialog.ask({ title: 'Tutup formulir?', text: 'Isian yang belum disimpan akan hilang.', ok: 'Tutup', cancel: 'Lanjut isi', danger: true, action: () => $wire.set('showProductModal', false) })" class="shop-btn shop-btn-quiet">Batal</button>
+                <button type="submit" form="product-form" wire:loading.attr="disabled" wire:target="saveProduct, photo" class="shop-btn shop-btn-primary flex-1">
+                    <span wire:loading wire:target="saveProduct" class="loading loading-spinner loading-xs"></span>
+                    Simpan produk
+                </button>
+            </x-slot:footer>
+        </x-admin.modal>
     @endif
 
     {{-- Modal Restok Cepat dengan Indikator Stok per Satuan --}}
@@ -570,160 +592,163 @@
             $projectedBaseStock = $restockProduct->stock_qty + $addedBaseAmount;
         @endphp
 
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div class="bg-base-100 w-full max-w-md rounded-2xl shadow-2xl p-5 space-y-3.5">
-                <div class="flex items-center justify-between">
-                    <h3 class="font-bold text-base">Restok Cepat</h3>
-                    <button type="button" wire:click="$set('restockProductId', null)" class="btn btn-xs btn-circle btn-ghost">✕</button>
-                </div>
+        <x-admin.modal title="Restok" :subtitle="$restockProduct->name" close="$set('restockProductId', null)">
+            <form id="restock-form" wire:submit="submitRestock" novalidate class="space-y-4">
+                <p class="text-[13px] text-base-content/60">Stok saat ini <strong class="text-base-content">{{ $restockProduct->formatted_stock }}</strong></p>
 
-                <div>
-                    <p class="text-sm font-bold">{{ $restockProduct->name }}</p>
-                    <p class="text-xs text-base-content/60 mt-0.5">
-                        Total Stok Gudang: <strong>{{ $restockProduct->formatted_stock }}</strong>
-                        @if ($restockProduct->base_unit === 'gram')
-                            ({{ number_format($restockProduct->stock_qty, 0, ',', '.') }} gram)
-                        @endif
-                    </p>
-                </div>
-
-                {{-- Rincian Sisa Stok per Satuan --}}
-                <div class="p-3 rounded-xl bg-base-200/70 border border-base-300/80 space-y-1.5">
-                    <p class="text-[11px] font-bold uppercase tracking-wide text-base-content/70">Sisa Stok per Satuan Saat Ini:</p>
-                    <div class="grid grid-cols-1 gap-1">
+                <fieldset>
+                    <legend class="shop-label">Satuan barang masuk</legend>
+                    <div class="space-y-2">
                         @foreach ($restockProduct->units as $u)
-                            @php
-                                $availUnit = $u->conversion_qty > 0
-                                    ? (int) floor($restockProduct->stock_qty / $u->conversion_qty)
-                                    : 0;
-                            @endphp
-                            <div class="flex items-center justify-between text-xs bg-base-100 px-2.5 py-1.5 rounded-lg">
-                                <span>{{ $u->unit_name }} <span class="text-base-content/50">({{ number_format($u->conversion_qty, 0, ',', '.') }} {{ $restockProduct->base_unit }})</span></span>
-                                <span class="font-bold {{ $availUnit > 0 ? 'text-success' : 'text-error' }}">
-                                    {{ $availUnit }} tersedia
+                            @php $availUnit = $u->conversion_qty > 0 ? (int) floor($restockProduct->stock_qty / $u->conversion_qty) : 0; @endphp
+                            <label wire:key="ru-{{ $u->id }}" class="flex cursor-pointer items-center gap-3 rounded-xl border border-base-300 px-3 py-2.5 has-checked:border-accent has-checked:bg-accent/8">
+                                <input type="radio" wire:model.live="restockUnitId" value="{{ $u->id }}" class="radio radio-primary radio-sm">
+                                <span class="min-w-0 flex-1">
+                                    <span class="block text-[13px] font-bold">{{ $u->unit_name }}</span>
+                                    <span class="block text-xs text-base-content/55">isi {{ number_format($u->conversion_qty, 0, ',', '.') }} {{ $restockProduct->base_unit }}</span>
                                 </span>
-                            </div>
+                                <span class="text-xs text-base-content/55">sisa {{ $availUnit }}</span>
+                            </label>
                         @endforeach
                     </div>
+                </fieldset>
+
+                <div>
+                    <label for="restockQty" class="shop-label">Jumlah masuk</label>
+                    <input id="restockQty" type="number"
+                                            inputmode="numeric" inputmode="numeric" wire:model.live.debounce.250ms="restockQty" min="1" class="shop-input text-center !text-xl font-extrabold">
+                    <div class="mt-2 grid grid-cols-4 gap-2">
+                        @foreach ([1, 5, 10, 24] as $preset)
+                            <button type="button" wire:click="$set('restockQty', {{ $preset }})" class="shop-chip justify-center">{{ $preset }}</button>
+                        @endforeach
+                    </div>
+                    @error('restockQty') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                 </div>
 
-                <form wire:submit="submitRestock" class="space-y-3">
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Pilih Satuan Barang Masuk</label>
-                        <select wire:model.live="restockUnitId" class="select select-bordered select-sm w-full rounded-xl">
-                            @foreach ($restockProduct->units as $u)
-                                @php
-                                    $availOpt = $u->conversion_qty > 0
-                                        ? (int) floor($restockProduct->stock_qty / $u->conversion_qty)
-                                        : 0;
-                                @endphp
-                                <option value="{{ $u->id }}">
-                                    {{ $u->unit_name }} (Isi: {{ number_format($u->conversion_qty, 0, ',', '.') }} {{ $restockProduct->base_unit }} · Sisa: {{ $availOpt }})
-                                </option>
-                            @endforeach
-                        </select>
+                @if ($selectedRestockUnit && $validRestockQty > 0)
+                    <div class="rounded-xl bg-accent/10 p-3">
+                        <p class="text-xs text-base-content/65">Masuk +{{ number_format($addedBaseAmount, 0, ',', '.') }} {{ $restockProduct->base_unit }}. Stok menjadi</p>
+                        <p class="text-lg font-extrabold text-primary">
+                            {{ number_format($projectedBaseStock, 0, ',', '.') }} {{ $restockProduct->base_unit }}
+                            @if ($restockProduct->base_unit === 'gram' && $projectedBaseStock >= 1000)
+                                ({{ rtrim(rtrim(number_format($projectedBaseStock / 1000, 2, ',', '.'), '0'), ',') }} kg)
+                            @endif
+                        </p>
                     </div>
+                @endif
+            </form>
 
-                    <div>
-                        <label class="block text-xs font-semibold mb-1">Jumlah Masuk ({{ $selectedRestockUnit?->unit_name }})</label>
-                        <input type="number" wire:model.live="restockQty" min="1" class="input input-bordered input-sm w-full rounded-xl" />
-                        @error('restockQty') <p class="text-error text-xs mt-0.5">{{ $message }}</p> @enderror
-                    </div>
-
-                    @if ($selectedRestockUnit && $validRestockQty > 0)
-                        <div class="p-2.5 rounded-xl bg-primary/10 border border-primary/30 text-xs space-y-0.5">
-                            <p class="text-base-content/80">
-                                Penambahan: <strong>+{{ number_format($addedBaseAmount, 0, ',', '.') }} {{ $restockProduct->base_unit }}</strong>
-                            </p>
-                            <p class="font-bold text-primary">
-                                Stok setelah restok: {{ number_format($projectedBaseStock, 0, ',', '.') }} {{ $restockProduct->base_unit }}
-                                @if ($restockProduct->base_unit === 'gram' && $projectedBaseStock >= 1000)
-                                    ({{ rtrim(rtrim(number_format($projectedBaseStock / 1000, 2, ',', '.'), '0'), ',') }} kg)
-                                @endif
-                            </p>
-                        </div>
-                    @endif
-
-                    <button type="submit" class="btn btn-primary btn-sm w-full h-9 rounded-xl font-bold">
-                        Tambahkan ke Stok
-                    </button>
-                </form>
-            </div>
-        </div>
+            <x-slot:footer>
+                <button type="submit" form="restock-form" wire:loading.attr="disabled" wire:target="submitRestock" class="shop-btn shop-btn-primary flex-1">Tambahkan ke stok</button>
+            </x-slot:footer>
+        </x-admin.modal>
     @endif
 
-    {{-- Modal Riwayat Mutasi Stok --}}
+    {{-- Riwayat mutasi stok --}}
     @if ($historyProduct)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div class="bg-base-100 w-full max-w-md rounded-2xl shadow-2xl max-h-[85vh] flex flex-col">
-                <div class="px-5 py-3.5 border-b border-base-200 flex items-center justify-between">
-                    <div>
-                        <h3 class="font-bold text-sm">Riwayat Mutasi Stok</h3>
-                        <p class="text-xs text-base-content/60 truncate">{{ $historyProduct->name }}</p>
+        <x-admin.modal title="Riwayat stok" :subtitle="$historyProduct->name" close="$set('historyProductId', null)">
+            <div class="divide-y divide-base-300">
+                @forelse ($historyProduct->stockLogs as $log)
+                    <div class="flex items-start justify-between gap-3 py-3 first:pt-0">
+                        <div class="min-w-0">
+                            <p class="text-[13px] font-bold">{{ $log->type_label }}</p>
+                            @if ($log->reference)
+                                <p class="text-xs text-base-content/70">{{ $log->reference }}</p>
+                            @endif
+                            @if ($log->notes)
+                                <p class="text-xs text-base-content/70">{{ $log->notes }}</p>
+                            @endif
+                            <p class="text-[11px] text-base-content/50">{{ $log->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</p>
+                        </div>
+                        <div class="shrink-0 text-right">
+                            <p class="text-sm font-extrabold {{ $log->qty_change >= 0 ? 'text-primary' : 'text-error' }}">
+                                {{ $log->qty_change >= 0 ? '+' : '' }}{{ number_format($log->qty_change, 0, ',', '.') }} {{ $historyProduct->base_unit }}
+                            </p>
+                            <p class="text-[11px] text-base-content/55">sisa {{ number_format($log->stock_after, 0, ',', '.') }}</p>
+                        </div>
                     </div>
-                    <button type="button" wire:click="$set('historyProductId', null)" class="btn btn-xs btn-circle btn-ghost">✕</button>
-                </div>
+                @empty
+                    <p class="py-6 text-center text-sm text-base-content/55">Belum ada catatan stok untuk produk ini.</p>
+                @endforelse
+            </div>
+        </x-admin.modal>
+    @endif
 
-                <div class="p-4 overflow-y-auto space-y-2 flex-1">
-                    @forelse ($historyProduct->stockLogs as $log)
-                        <div class="p-2.5 rounded-xl bg-base-200/60 border border-base-300/60 flex items-center justify-between gap-2 text-xs">
-                            <div class="min-w-0">
-                                <div class="flex items-center gap-1.5">
-                                    <span class="font-bold">{{ $log->type_label }}</span>
-                                    @if ($log->reference)
-                                        <span class="badge badge-xs badge-ghost font-mono">{{ $log->reference }}</span>
+    {{-- Kelola kategori --}}
+    @if ($showCategoryModal)
+        <x-admin.modal title="Kelola kategori" subtitle="Tambah, ubah nama, atau hapus" close="$set('showCategoryModal', false)">
+            <form id="category-form" wire:submit="saveCategory" novalidate class="rounded-2xl bg-base-200 p-3">
+                <p class="mb-2.5 text-[13px] font-extrabold">{{ $editingCategoryId ? 'Ubah kategori' : 'Tambah kategori' }}</p>
+                <div class="grid grid-cols-4 gap-2.5">
+                    <div>
+                        <label for="catIcon" class="shop-label">Ikon</label>
+                        <input id="catIcon" type="text" wire:model="newCategoryIcon" class="shop-input text-center">
+                    </div>
+                    <div class="col-span-3">
+                        <label for="catName" class="shop-label">Nama kategori</label>
+                        <input id="catName" type="text" wire:model="newCategoryName" placeholder="Misal: Bumbu dapur" class="shop-input">
+                    </div>
+                </div>
+                @error('newCategoryName') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                @error('newCategoryIcon') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+
+                <div class="mt-3 flex gap-2">
+                    @if ($editingCategoryId)
+                        <button type="button" wire:click="resetCategoryForm" class="shop-btn shop-btn-quiet shop-btn-sm">Batal</button>
+                    @endif
+                    <button type="submit" wire:loading.attr="disabled" wire:target="saveCategory" class="shop-btn shop-btn-primary shop-btn-sm flex-1">
+                        {{ $editingCategoryId ? 'Simpan perubahan' : 'Tambah kategori' }}
+                    </button>
+                </div>
+            </form>
+
+            <ul class="mt-3 divide-y divide-base-300">
+                @forelse ($categories as $cat)
+                    <li wire:key="manage-cat-{{ $cat->id }}" class="py-2.5">
+                        <div class="flex items-center gap-3">
+                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-base-200 text-xl">{{ $cat->icon }}</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-[13px] font-bold">{{ $cat->name }}</p>
+                                <p class="text-xs text-base-content/55">{{ $cat->products_count }} produk</p>
+                            </div>
+                            <button type="button" wire:click="editCategory({{ $cat->id }})" class="shop-iconbtn text-base-content/70" aria-label="Ubah kategori {{ $cat->name }}" title="Ubah">
+                                <x-shop.icon name="edit" class="size-4" />
+                            </button>
+                            <button type="button" wire:click="confirmDeleteCategory({{ $cat->id }})" class="shop-iconbtn -ml-2 text-error" aria-label="Hapus kategori {{ $cat->name }}" title="Hapus">
+                                <x-shop.icon name="trash" class="size-4" />
+                            </button>
+                        </div>
+
+                        @if ($deletingCategoryId === $cat->id)
+                            <div class="mt-2 rounded-xl bg-error/8 p-3">
+                                <p class="text-[13px] font-semibold">Hapus kategori {{ $cat->name }}?</p>
+
+                                @if ($cat->products_count > 0 && $categories->count() < 2)
+                                    <p class="mt-1 text-xs text-base-content/65">Kategori ini masih berisi produk dan belum ada kategori lain untuk menampungnya. Tambahkan kategori lain dulu.</p>
+                                @elseif ($cat->products_count > 0)
+                                    <label for="moveTo" class="mt-2 block text-xs text-base-content/65">{{ $cat->products_count }} produk di dalamnya dipindahkan ke:</label>
+                                    <select id="moveTo" wire:model="moveToCategoryId" class="shop-input mt-1">
+                                        <option value="">Pilih kategori tujuan</option>
+                                        @foreach ($categories->where('id', '!=', $cat->id) as $target)
+                                            <option value="{{ $target->id }}">{{ $target->icon }} {{ $target->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('moveToCategoryId') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                                @endif
+
+                                <div class="mt-2.5 flex gap-2">
+                                    <button type="button" wire:click="resetCategoryForm" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">Tidak jadi</button>
+                                    @if ($cat->products_count === 0 || $categories->count() > 1)
+                                        <button type="button" wire:click="deleteCategory" wire:loading.attr="disabled" class="shop-btn shop-btn-sm flex-1 bg-error text-error-content">Ya, hapus</button>
                                     @endif
                                 </div>
-                                @if ($log->notes)
-                                    <p class="text-[11px] text-base-content/70 truncate mt-0.5">{{ $log->notes }}</p>
-                                @endif
-                                <p class="text-[10px] text-base-content/50 mt-0.5">{{ $log->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i') }} WIB</p>
                             </div>
-
-                            <div class="text-right shrink-0">
-                                <p class="font-extrabold {{ $log->qty_change >= 0 ? 'text-success' : 'text-error' }}">
-                                    {{ $log->qty_change >= 0 ? '+' : '' }}{{ number_format($log->qty_change, 0, ',', '.') }} {{ $historyProduct->base_unit }}
-                                </p>
-                                <p class="text-[10px] text-base-content/60">
-                                    Sisa: {{ number_format($log->stock_after, 0, ',', '.') }}
-                                </p>
-                            </div>
-                        </div>
-                    @empty
-                        <p class="text-xs text-base-content/60 text-center py-6">Belum ada catatan mutasi stok untuk produk ini.</p>
-                    @endforelse
-                </div>
-            </div>
-        </div>
-    @endif
-
-    {{-- Modal Tambah Kategori Cepat --}}
-    @if ($showCategoryModal)
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-            <div class="bg-base-100 w-full max-w-sm rounded-2xl shadow-2xl p-5 space-y-3">
-                <div class="flex items-center justify-between">
-                    <h3 class="font-bold text-base">Tambah Kategori</h3>
-                    <button type="button" wire:click="$set('showCategoryModal', false)" class="btn btn-xs btn-circle btn-ghost">✕</button>
-                </div>
-
-                <form wire:submit="saveCategory" class="space-y-3">
-                    <div class="grid grid-cols-4 gap-2">
-                        <div>
-                            <label class="block text-xs font-semibold mb-1">Ikon</label>
-                            <input type="text" wire:model="newCategoryIcon" class="input input-bordered input-sm w-full text-center rounded-xl" />
-                        </div>
-                        <div class="col-span-3">
-                            <label class="block text-xs font-semibold mb-1">Nama Kategori</label>
-                            <input type="text" wire:model="newCategoryName" placeholder="Misal: Bumbu Dapur" class="input input-bordered input-sm w-full rounded-xl" />
-                        </div>
-                    </div>
-                    @error('newCategoryName') <p class="text-error text-xs">{{ $message }}</p> @enderror
-
-                    <button type="submit" class="btn btn-primary btn-sm w-full rounded-xl font-bold">
-                        Simpan Kategori
-                    </button>
-                </form>
-            </div>
-        </div>
+                        @endif
+                    </li>
+                @empty
+                    <li class="py-6 text-center text-sm text-base-content/55">Belum ada kategori.</li>
+                @endforelse
+            </ul>
+        </x-admin.modal>
     @endif
 </div>

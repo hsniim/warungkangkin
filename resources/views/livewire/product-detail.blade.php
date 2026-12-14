@@ -223,7 +223,7 @@
                             <x-shop.icon name="chevron" class="size-4 transition group-open:rotate-90" />
                         </summary>
                         <p class="mt-2 text-xs text-base-content/60">Masukkan kode nota dari pesanan yang sudah selesai diambil.</p>
-                        <form wire:submit="checkOrderForReview" class="mt-2 flex gap-2">
+                        <form wire:submit="checkOrderForReview" novalidate class="mt-2 flex gap-2">
                             <input type="text" wire:model="verifyOrderCode" placeholder="WK-261213-XXXX" autocapitalize="characters" class="shop-input min-w-0 flex-1 uppercase" aria-label="Kode nota">
                             <button type="submit" class="shop-btn shop-btn-outline">Cek</button>
                         </form>

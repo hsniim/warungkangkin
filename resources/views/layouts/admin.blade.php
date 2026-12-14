@@ -1,129 +1,152 @@
+@php
+    $storeSetting = \App\Models\StoreSetting::current();
+    $flaggedReviewsCount = \App\Models\Review::where('moderation_status', 'flagged')->count();
+    $page = request()->route()?->getName();
+
+    $menu = [
+        'admin.orders' => ['Pesanan', 'receipt'],
+        'admin.products' => ['Produk & stok', 'box'],
+        'admin.reports' => ['Laporan', 'chart'],
+        'admin.customers' => ['Pelanggan', 'users'],
+        'admin.reviews' => ['Ulasan', 'star'],
+        'admin.payments' => ['QRIS & bank', 'card'],
+        'admin.settings' => ['Info warung', 'store'],
+    ];
+    // Rute lama "payment-settings" membuka halaman yang sama dengan "payments"
+    $active = $page === 'admin.payment-settings' ? 'admin.payments' : $page;
+    $primary = ['admin.orders' => 'Pesanan', 'admin.products' => 'Produk', 'admin.reports' => 'Laporan'];
+    $inMore = ! array_key_exists($active, $primary);
+@endphp
 <!DOCTYPE html>
-<html lang="id" data-theme="emerald">
+<html lang="id">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-    <title>{{ $title ?? 'Panel Admin — Warung Kangkin' }}</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#ffffff">
+    <title>{{ $title ?? ($menu[$active][0] ?? 'Panel') . ' — Admin ' . $storeSetting->store_name }}</title>
+    <link rel="icon" href="/icon.svg" type="image/svg+xml">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="bg-base-200 text-base-content min-h-screen antialiased pb-12">
+<body data-theme="kangkin" data-admin class="min-h-dvh bg-base-200 text-base-content antialiased" x-data="{ more: false }" x-on:keydown.escape.window="more = false">
 
-    {{-- Peringatan Otomatis Saat Sinyal / Internet Putus --}}
-    <div wire:offline class="bg-error text-error-content text-xs font-bold text-center py-2 px-4 sticky top-0 z-50 shadow-md">
-        📡 Koneksi internet admin terputus. Pembaruan otomatis dijeda hingga sinyal kembali...
+    <div wire:offline class="fixed inset-x-0 top-0 z-[70] bg-error px-4 py-2 text-center text-xs font-bold text-error-content">
+        Koneksi internet terputus. Pembaruan otomatis dijeda sampai sinyal kembali.
     </div>
 
-    {{-- Header Admin --}}
-    <header class="sticky top-0 z-30 bg-neutral text-neutral-content shadow-sm">
-        <div class="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between">
-            <div class="flex items-center gap-2 font-bold text-base">
-                <span>⚙️</span>
-                <span>Admin Warung Kangkin</span>
-            </div>
-
-            <div class="flex items-center gap-3 text-xs">
-                <a href="{{ route('home') }}" wire:navigate class="link link-hover opacity-80">Lihat Toko</a>
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button type="submit" class="btn btn-xs btn-ghost text-neutral-content">Keluar</button>
-                </form>
+    {{-- Menu samping (layar lebar) --}}
+    <aside class="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-base-300 bg-base-100 lg:flex">
+        <div class="flex items-center gap-2.5 px-4 py-4">
+            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white"><x-shop.icon name="store" class="size-6" /></span>
+            <div class="min-w-0">
+                <p class="truncate text-sm font-extrabold">{{ $storeSetting->store_name }}</p>
+                <p class="text-xs text-base-content/55">Panel pemilik</p>
             </div>
         </div>
 
-        {{-- Navigasi Tunggal Panel Admin --}}
-        <div class="bg-base-100 text-base-content border-b border-base-300">
-            <div class="max-w-3xl mx-auto px-4 flex gap-2 py-2 overflow-x-auto no-scrollbar">
-                <a
-                    href="{{ route('admin.orders') }}"
-                    wire:navigate
-                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.orders') ? 'btn-primary' : 'btn-ghost' }}"
-                >
-                    📦 Pesanan Masuk
+        <nav class="flex-1 space-y-1 overflow-y-auto px-3" aria-label="Menu admin">
+            @foreach ($menu as $route => [$label, $icon])
+                <a href="{{ route($route) }}" wire:navigate class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold {{ $active === $route ? 'bg-accent/12 text-primary' : 'hover:bg-base-200' }}" @if ($active === $route) aria-current="page" @endif>
+                    <x-shop.icon :name="$icon" />
+                    <span class="flex-1">{{ $label }}</span>
+                    @if ($route === 'admin.reviews' && $flaggedReviewsCount > 0)
+                        <span class="shop-pill bg-warning text-warning-content">{{ $flaggedReviewsCount }}</span>
+                    @endif
                 </a>
+            @endforeach
+        </nav>
 
-                <a
-                    href="{{ route('admin.products') }}"
-                    wire:navigate
-                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.products') ? 'btn-primary' : 'btn-ghost' }}"
-                >
-                    🏷️ Produk & Stok
-                </a>
+        <div class="space-y-1 border-t border-base-300 p-3">
+            <a href="{{ route('home') }}" wire:navigate class="flex h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold hover:bg-base-200">
+                <x-shop.icon name="eye" /> Lihat toko
+            </a>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-sm font-semibold text-error hover:bg-error/8">
+                    <x-shop.icon name="logout" /> Keluar
+                </button>
+            </form>
+        </div>
+    </aside>
 
-                <a
-                    href="{{ route('admin.reports') }}"
-                    wire:navigate
-                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.reports') ? 'btn-primary' : 'btn-ghost' }}"
-                >
-                    📊 Laporan
-                </a>
-
-                <a
-                    href="{{ route('admin.payments') }}"
-                    wire:navigate
-                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.payments') ? 'btn-primary' : 'btn-ghost' }}"
-                >
-                    💳 QRIS & Bank
-                </a>
-
+    <div class="lg:pl-60">
+        <header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
+            <div class="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 lg:h-16 lg:max-w-[90rem] lg:px-8">
+                <h1 class="min-w-0 flex-1 truncate text-lg font-extrabold">{{ $menu[$active][0] ?? 'Panel admin' }}</h1>
                 <a
                     href="{{ route('admin.settings') }}"
                     wire:navigate
-                    class="btn btn-sm rounded-xl {{ request()->routeIs('admin.settings') ? 'btn-primary' : 'btn-ghost' }}"
+                    x-data="{ open: @js((bool) $storeSetting->is_open) }"
+                    x-on:store-status.window="open = $event.detail.open"
+                    class="shop-pill gap-1.5 !py-1.5"
+                    :class="open ? 'bg-accent/12 text-primary' : 'bg-error/10 text-error'"
                 >
-                    ⚙️ Info Warung
+                    <span class="size-1.5 rounded-full bg-current"></span>
+                    <span x-text="open ? 'Warung buka' : 'Warung tutup'">{{ $storeSetting->is_open ? 'Warung buka' : 'Warung tutup' }}</span>
                 </a>
-
-                @php
-                    $flaggedReviewsCount = \App\Models\Review::where('moderation_status', 'flagged')->count();
-                @endphp
-
-                <a href="{{ route('admin.customers') }}" wire:navigate class="btn btn-xs rounded-xl {{ request()->routeIs('admin.customers') ? 'btn-primary font-bold' : 'btn-ghost' }}">
-                    👥 Pelanggan
-                </a>
-
-                <a href="{{ route('admin.reviews') }}" wire:navigate class="btn btn-xs rounded-xl {{ request()->routeIs('admin.reviews') ? 'btn-primary font-bold' : 'btn-ghost' }} relative">
-                    ⭐ Ulasan
-                    @if ($flaggedReviewsCount > 0)
-                        <span class="badge badge-warning badge-xs font-extrabold">{{ $flaggedReviewsCount }}</span>
-                    @endif
+                <a href="{{ route('home') }}" wire:navigate class="shop-iconbtn -mr-2 lg:hidden" aria-label="Lihat toko">
+                    <x-shop.icon name="eye" class="size-6" />
                 </a>
             </div>
+        </header>
+
+        <main class="mx-auto max-w-5xl px-3 pb-28 pt-3 sm:px-4 lg:max-w-[90rem] lg:px-8 lg:pb-10 lg:pt-6">
+            {{ $slot }}
+        </main>
+    </div>
+
+    {{-- Navigasi bawah (ponsel) --}}
+    <nav data-bottomnav class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 lg:hidden" style="padding-bottom: env(safe-area-inset-bottom)" aria-label="Menu admin">
+        <div class="mx-auto grid h-16 max-w-xl grid-cols-4 text-[11px] font-semibold">
+            @foreach ($primary as $route => $label)
+                <a href="{{ route($route) }}" wire:navigate class="flex flex-col items-center justify-center gap-1 {{ $active === $route ? 'text-primary' : 'text-base-content/55' }}">
+                    <x-shop.icon :name="$menu[$route][1]" class="size-6" />
+                    {{ $label }}
+                </a>
+            @endforeach
+            <button type="button" x-on:click="more = true" class="flex cursor-pointer flex-col items-center justify-center gap-1 {{ $inMore ? 'text-primary' : 'text-base-content/55' }}">
+                <span class="relative">
+                    <x-shop.icon name="grid" class="size-6" />
+                    @if ($flaggedReviewsCount > 0)
+                        <span class="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-base-100 bg-warning"></span>
+                    @endif
+                </span>
+                Lainnya
+            </button>
         </div>
-    </header>
+    </nav>
 
-    {{-- Konten Utama --}}
-    <main class="max-w-3xl mx-auto px-4 pt-4">
-        {{ $slot }}
-    </main>
-
-    {{-- Toast Notifikasi --}}
-    <div
-        x-data="{
-            show: false,
-            message: '',
-            type: 'success',
-            timer: null,
-            notify(detail) {
-                this.message = detail.message || '';
-                this.type = detail.type || 'success';
-                this.show = true;
-                clearTimeout(this.timer);
-                this.timer = setTimeout(() => { this.show = false }, 2800);
-            }
-        }"
-        x-on:toast.window="notify($event.detail)"
-        x-show="show"
-        x-transition.opacity.duration.200ms
-        style="display: none;"
-        class="fixed top-28 inset-x-0 z-50 flex justify-center px-4 pointer-events-none"
-    >
-        <div
-            class="alert shadow-lg max-w-md py-2.5 px-4 text-sm font-medium pointer-events-auto"
-            :class="type === 'error' ? 'alert-error text-error-content' : 'alert-neutral'"
-        >
-            <span x-text="message"></span>
+    {{-- Menu lainnya (ponsel) --}}
+    <div x-cloak x-show="more" class="sheet lg:!hidden" role="dialog" aria-modal="true" aria-label="Menu lainnya">
+        <div class="sheet-backdrop" x-on:click="more = false"></div>
+        <div class="sheet-panel">
+            <div class="sheet-handle"></div>
+            <div class="grid grid-cols-4 gap-y-4 px-3 py-5">
+                @foreach (array_diff_key($menu, $primary) as $route => [$label, $icon])
+                    <a href="{{ route($route) }}" wire:navigate class="flex flex-col items-center gap-1.5 text-center text-[11px] font-semibold leading-tight">
+                        <span class="relative grid size-13 place-items-center rounded-2xl {{ $active === $route ? 'bg-accent/15 text-primary' : 'bg-base-200' }}">
+                            <x-shop.icon :name="$icon" class="size-6" />
+                            @if ($route === 'admin.reviews' && $flaggedReviewsCount > 0)
+                                <span class="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warning px-1 text-[10px] font-extrabold text-warning-content">{{ $flaggedReviewsCount }}</span>
+                            @endif
+                        </span>
+                        {{ $label }}
+                    </a>
+                @endforeach
+            </div>
+            <form method="POST" action="{{ route('logout') }}" class="border-t border-base-300 px-5 py-3">
+                @csrf
+                <button type="submit" class="shop-btn w-full text-error">
+                    <x-shop.icon name="logout" /> Keluar
+                </button>
+            </form>
         </div>
     </div>
+
+    @persist('toast')
+        <x-shop.toast />
+    @endpersist
+
+    <x-shop.confirm />
 
 </body>
 </html>

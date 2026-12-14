@@ -1,16 +1,12 @@
 @import 'tailwindcss';
 @plugin "daisyui" {
-    themes: emerald --default;
+    themes: false;
 }
 
-/*
- * Tema sisi pembeli: palet Gojek (Asphalt).
- * Dipasang lewat data-theme="kangkin" pada <body> layout pembeli,
- * sehingga panel admin tetap memakai tema "emerald" seperti semula.
- */
+/* Tema warung: palet Gojek (Asphalt), dipakai pembeli dan admin */
 @plugin "daisyui/theme" {
     name: "kangkin";
-    default: false;
+    default: true;
     color-scheme: light;
 
     --color-base-100: #ffffff;
@@ -96,6 +92,10 @@
         @apply bg-base-100 px-4 py-4 sm:rounded-2xl;
     }
 
+    .shop-card {
+        @apply rounded-2xl border border-base-300 bg-base-100 p-4;
+    }
+
     .shop-title {
         @apply text-[15px] font-extrabold leading-snug;
     }
@@ -104,6 +104,22 @@
     .shop-input {
         @apply w-full h-12 rounded-xl border border-base-300 bg-base-100 px-3.5 text-base outline-none transition-colors;
         @apply placeholder:text-base-content/40 focus:border-accent focus:ring-2 focus:ring-accent/20;
+    }
+
+    textarea.shop-input {
+        @apply h-auto py-3;
+    }
+
+    select.shop-input {
+        @apply cursor-pointer;
+    }
+
+    .shop-pill {
+        @apply inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold;
+    }
+
+    .shop-iconbtn {
+        @apply grid size-11 shrink-0 cursor-pointer place-items-center rounded-full transition active:bg-base-200;
     }
 
     .shop-label {
@@ -193,4 +209,110 @@ body:not([data-page='home']) .cart-bar {
     .sheet-panel {
         animation: none;
     }
+}
+
+/*
+ * Panel admin di desktop: kontrol lebih ringkas, sudut lebih tegas, dan data dalam tabel.
+ * Tampilan ponsel tidak terpengaruh.
+ */
+@media (min-width: 64rem) {
+    [data-admin] main .shop-input {
+        height: 2.5rem;
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+    }
+
+    [data-admin] main textarea.shop-input {
+        height: auto;
+    }
+
+    [data-admin] main .shop-btn {
+        height: 2.5rem;
+        border-radius: 0.5rem;
+        font-size: 0.8125rem;
+    }
+
+    [data-admin] main .shop-btn-sm {
+        height: 2rem;
+        padding-inline: 0.75rem;
+        font-size: 0.75rem;
+    }
+
+    [data-admin] main .shop-chip {
+        height: 2rem;
+        border-radius: 0.5rem;
+    }
+
+    [data-admin] main .shop-card {
+        border-radius: 0.75rem;
+        padding: 1.25rem;
+    }
+}
+
+@layer components {
+    .admin-panel {
+        @apply overflow-x-auto rounded-xl border border-base-300 bg-base-100;
+    }
+
+    .admin-table {
+        @apply w-full border-collapse text-left text-[13px];
+    }
+
+    .admin-table th {
+        @apply whitespace-nowrap border-b border-base-300 bg-base-200/60 px-3 py-2.5 text-xs font-bold text-base-content/60;
+    }
+
+    .admin-table td {
+        @apply border-b border-base-300 px-3 py-3 align-top;
+    }
+
+    .admin-table tbody:last-of-type tr:last-child td {
+        @apply border-b-0;
+    }
+
+    .admin-table tbody tr:hover td {
+        @apply bg-base-200/40;
+    }
+}
+
+/* Isi grid admin tidak boleh melebarkan halaman, sepanjang apa pun nama barang atau catatannya */
+[data-admin] main .grid > * {
+    min-width: 0;
+}
+
+/*
+ * Bilah cari & filter admin: menempel tepat di bawah header dengan jarak atas dan bawah yang sama.
+ * Sengaja di luar @layer agar menang atas margin dari utility space-y.
+ */
+.admin-toolbar {
+    position: sticky;
+    top: calc(3.5rem + 1px); /* tinggi header + garis bawahnya */
+    z-index: 10;
+    margin: -0.75rem -0.75rem 0;
+    padding: 0.75rem;
+    background: var(--color-base-200);
+}
+
+@media (min-width: 40rem) {
+    .admin-toolbar {
+        margin-inline: -1rem;
+        padding-inline: 1rem;
+    }
+}
+
+@media (min-width: 64rem) {
+    .admin-toolbar {
+        top: calc(4rem + 1px);
+        margin-inline: -2rem;
+        padding-inline: 2rem;
+    }
+}
+
+/*
+ * Navigasi bawah admin selalu tampil saat menggulir, dan baru disembunyikan
+ * ketika sedang mengisi data (formulir terbuka atau papan ketik aktif).
+ */
+body[data-admin]:has([data-modal]) [data-bottomnav],
+body[data-admin]:has(main form :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea):focus) [data-bottomnav] {
+    display: none;
 }
