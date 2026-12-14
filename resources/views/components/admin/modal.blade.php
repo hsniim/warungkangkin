@@ -4,7 +4,7 @@
 <div class="sheet" role="dialog" aria-modal="true" aria-label="{{ $title }}" x-data x-trap.noscroll="true">
     <div class="sheet-backdrop" @if ($backdrop) wire:click="{{ $close }}" @endif></div>
 
-    <div class="sheet-panel {{ $wide ? '!max-w-xl !max-h-[94dvh]' : '' }}">
+    <div class="sheet-panel {{ $wide ? '!max-w-xl !max-h-[94dvh] lg:!max-w-3xl lg:!rounded-2xl' : 'lg:!rounded-2xl' }}">
         <div class="sheet-handle"></div>
 
         <div class="flex shrink-0 items-center gap-3 border-b border-base-300 py-2 pl-5 pr-3">

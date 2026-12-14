@@ -27,7 +27,7 @@
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body data-theme="kangkin" class="min-h-dvh bg-base-200 text-base-content antialiased" x-data="{ more: false }" x-on:keydown.escape.window="more = false">
+<body data-theme="kangkin" data-admin class="min-h-dvh bg-base-200 text-base-content antialiased" x-data="{ more: false }" x-on:keydown.escape.window="more = false">
 
     <div wire:offline class="fixed inset-x-0 top-0 z-[70] bg-error px-4 py-2 text-center text-xs font-bold text-error-content">
         Koneksi internet terputus. Pembaruan otomatis dijeda sampai sinyal kembali.
@@ -70,7 +70,7 @@
 
     <div class="lg:pl-60">
         <header class="sticky top-0 z-20 border-b border-base-300 bg-base-100">
-            <div class="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+            <div class="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 lg:h-16 lg:max-w-[90rem] lg:px-8">
                 <h1 class="min-w-0 flex-1 truncate text-lg font-extrabold">{{ $menu[$active][0] ?? 'Panel admin' }}</h1>
                 <a
                     href="{{ route('admin.settings') }}"
@@ -89,7 +89,7 @@
             </div>
         </header>
 
-        <main class="mx-auto max-w-5xl px-3 pb-28 pt-3 sm:px-4 lg:pb-10">
+        <main class="mx-auto max-w-5xl px-3 pb-28 pt-3 sm:px-4 lg:max-w-[90rem] lg:px-8 lg:pb-10 lg:pt-6">
             {{ $slot }}
         </main>
     </div>

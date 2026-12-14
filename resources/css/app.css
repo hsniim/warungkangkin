@@ -210,3 +210,67 @@ body:not([data-page='home']) .cart-bar {
         animation: none;
     }
 }
+
+/*
+ * Panel admin di desktop: kontrol lebih ringkas, sudut lebih tegas, dan data dalam tabel.
+ * Tampilan ponsel tidak terpengaruh.
+ */
+@media (min-width: 64rem) {
+    [data-admin] main .shop-input {
+        height: 2.5rem;
+        border-radius: 0.5rem;
+        font-size: 0.875rem;
+    }
+
+    [data-admin] main textarea.shop-input {
+        height: auto;
+    }
+
+    [data-admin] main .shop-btn {
+        height: 2.5rem;
+        border-radius: 0.5rem;
+        font-size: 0.8125rem;
+    }
+
+    [data-admin] main .shop-btn-sm {
+        height: 2rem;
+        padding-inline: 0.75rem;
+        font-size: 0.75rem;
+    }
+
+    [data-admin] main .shop-chip {
+        height: 2rem;
+        border-radius: 0.5rem;
+    }
+
+    [data-admin] main .shop-card {
+        border-radius: 0.75rem;
+        padding: 1.25rem;
+    }
+}
+
+@layer components {
+    .admin-panel {
+        @apply overflow-x-auto rounded-xl border border-base-300 bg-base-100;
+    }
+
+    .admin-table {
+        @apply w-full border-collapse text-left text-[13px];
+    }
+
+    .admin-table th {
+        @apply whitespace-nowrap border-b border-base-300 bg-base-200/60 px-3 py-2.5 text-xs font-bold text-base-content/60;
+    }
+
+    .admin-table td {
+        @apply border-b border-base-300 px-3 py-3 align-top;
+    }
+
+    .admin-table tbody:last-of-type tr:last-child td {
+        @apply border-b-0;
+    }
+
+    .admin-table tbody tr:hover td {
+        @apply bg-base-200/40;
+    }
+}

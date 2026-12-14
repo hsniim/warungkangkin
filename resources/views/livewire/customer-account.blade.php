@@ -1,5 +1,7 @@
 <div x-data="{ show: false }">
-    <x-shop.appbar title="Akun saya" :back="route('home')" />
+    <x-shop.appbar title="Akun saya" :back="route('home')">
+        <x-shop.contact-button />
+    </x-shop.appbar>
 
     <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
         <section class="shop-block">
