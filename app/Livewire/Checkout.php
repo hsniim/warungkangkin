@@ -10,6 +10,7 @@ use App\Services\PickupSlotService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use RuntimeException;
@@ -114,27 +115,30 @@ class Checkout extends Component
       {
             $slotInfo = $slotService->getAvailableSlots();
 
-            if (! in_array($this->pickup_time_slot, $slotInfo['slots'], true)) {
-                  $this->pickup_time_slot = $slotInfo['default_slot'];
-                  $this->dispatch('toast', message: 'Jam ambil disesuaikan dengan waktu terkini, silakan periksa kembali.', type: 'error');
-                  return false;
-            }
+            try {
+                  $this->validate([
+                        'customer_name' => ['required', 'string', 'min:2', 'max:100'],
+                        'customer_phone' => ['required', 'string', 'min:10', 'max:16', 'regex:/^(\+62|62|0)8[0-9]{8,12}$/'],
+                        'pickup_time_slot' => ['required', 'string', Rule::in($slotInfo['slots'])],
+                        'payment_method' => ['required', 'in:cod,transfer,qris'],
+                        'notes' => ['nullable', 'string', 'max:300'],
+                  ], [
+                        'customer_name.required' => 'Nama pemesan wajib diisi.',
+                        'customer_phone.required' => 'Nomor WhatsApp wajib diisi untuk konfirmasi pengambilan.',
+                        'customer_phone.min' => 'Nomor WhatsApp minimal 10 digit (contoh: 081234567890).',
+                        'customer_phone.regex' => 'Format nomor WhatsApp Indonesia tidak valid (contoh: 081234567890).',
+                        'pickup_time_slot.in' => 'Slot waktu pengambilan tidak valid atau sudah terlewat.',
+                        'payment_method.in' => 'Metode pembayaran tidak valid.',
+                        'notes.max' => 'Catatan maksimal 300 karakter.',
+                  ]);
+            } catch (ValidationException $e) {
+                  if (! in_array($this->pickup_time_slot, $slotInfo['slots'], true)) {
+                        $this->pickup_time_slot = $slotInfo['default_slot'];
+                        $this->dispatch('toast', message: 'Jam ambil disesuaikan dengan waktu terkini, silakan periksa kembali.', type: 'error');
+                  }
 
-            $this->validate([
-                  'customer_name' => ['required', 'string', 'min:2', 'max:100'],
-                  'customer_phone' => ['required', 'string', 'min:10', 'max:16', 'regex:/^(\+62|62|0)8[0-9]{8,12}$/'],
-                  'pickup_time_slot' => ['required', 'string', Rule::in($slotInfo['slots'])],
-                  'payment_method' => ['required', 'in:cod,transfer,qris'],
-                  'notes' => ['nullable', 'string', 'max:300'],
-            ], [
-                  'customer_name.required' => 'Nama pemesan wajib diisi.',
-                  'customer_phone.required' => 'Nomor WhatsApp wajib diisi untuk konfirmasi pengambilan.',
-                  'customer_phone.min' => 'Nomor WhatsApp minimal 10 digit (contoh: 081234567890).',
-                  'customer_phone.regex' => 'Format nomor WhatsApp Indonesia tidak valid (contoh: 081234567890).',
-                  'pickup_time_slot.in' => 'Slot waktu pengambilan tidak valid.',
-                  'payment_method.in' => 'Metode pembayaran tidak valid.',
-                  'notes.max' => 'Catatan maksimal 300 karakter.',
-            ]);
+                  throw $e;
+            }
 
             $cart = $this->mode === 'express' ? $cartService->getExpressCart() : $cartService->getCart();
             $availability = $this->getPaymentAvailability((float) ($cart['total_amount'] ?? 0));
