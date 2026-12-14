@@ -1,4 +1,4 @@
-<div class="grid items-start gap-3 lg:grid-cols-2">
+<div class="grid grid-cols-1 items-start gap-3 lg:max-w-5xl lg:grid-cols-2 lg:gap-5">
     {{-- Selaraskan label status di header setelah pengaturan tersimpan --}}
     @php $savedOpen = (bool) \App\Models\StoreSetting::current()->is_open; @endphp
     <span wire:key="store-status-{{ (int) $savedOpen }}" x-init="$dispatch('store-status', { open: @js($savedOpen) })" class="hidden"></span>

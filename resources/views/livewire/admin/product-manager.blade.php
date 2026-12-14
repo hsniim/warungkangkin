@@ -4,20 +4,20 @@
         <button type="button" wire:click="openCreateModal" class="shop-btn shop-btn-primary flex-1 sm:flex-none">
             <x-shop.icon name="plus" /> Tambah produk
         </button>
-        <button type="button" wire:click="$set('showCategoryModal', true)" class="shop-btn shop-btn-quiet">
-            <x-shop.icon name="plus" class="size-4" /> Kategori
+        <button type="button" wire:click="openCategoryModal" class="shop-btn shop-btn-quiet" title="Tambah, ubah nama, atau hapus kategori">
+            <x-shop.icon name="edit" class="size-4" /> Kategori
         </button>
     </div>
 
     {{-- Pencarian & filter --}}
-    <div class="sticky top-14 z-10 -mx-3 space-y-2 bg-base-200 px-3 py-2 sm:-mx-4 sm:px-4">
-        <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent">
+    <div class="admin-toolbar space-y-2">
+        <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent lg:h-10 lg:max-w-md lg:rounded-lg">
             <span class="sr-only">Cari produk</span>
             <x-shop.icon name="search" class="text-base-content/50" />
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cari nama produk" class="min-w-0 flex-1 bg-transparent text-base outline-none">
         </label>
 
-        <div class="no-scrollbar flex gap-2 overflow-x-auto">
+        <div class="no-scrollbar flex gap-2 overflow-x-auto lg:flex-wrap">
             <button type="button" wire:click="$toggle('onlyLowStock')" aria-pressed="{{ $onlyLowStock ? 'true' : 'false' }}" class="shop-chip {{ $onlyLowStock ? '!border-warning bg-warning/20 text-warning-content' : '' }}">
                 <x-shop.icon name="alert" class="size-4" /> Stok menipis {{ $lowStockCount }}
             </button>
@@ -29,7 +29,7 @@
     </div>
 
     {{-- Daftar produk --}}
-    <div class="grid items-start gap-3 xl:grid-cols-2" wire:loading.class="opacity-50" wire:target="search, categoryFilter, onlyLowStock">
+    <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:hidden" wire:loading.class="opacity-50" wire:target="search, categoryFilter, onlyLowStock">
         @forelse ($products as $product)
             @php $isLow = $product->stock_qty <= $product->min_stock_alert; @endphp
 
@@ -84,8 +84,83 @@
                 </button>
             </article>
         @empty
-            <x-admin.empty icon="box" title="Tidak ada produk yang cocok" text="Ubah kata kunci atau filter, atau tambah produk baru." class="xl:col-span-2" />
+            <x-admin.empty icon="box" title="Tidak ada produk yang cocok" text="Ubah kata kunci atau filter, atau tambah produk baru." />
         @endforelse
+    </div>
+
+    {{-- Desktop: tabel produk --}}
+    <div class="hidden xl:block" wire:loading.class="opacity-50" wire:target="search, categoryFilter, onlyLowStock">
+        @if ($products->isEmpty())
+            <x-admin.empty icon="box" title="Tidak ada produk yang cocok" text="Ubah kata kunci atau filter, atau tambah produk baru." />
+        @else
+            <div class="admin-panel">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Produk</th>
+                            <th>Stok</th>
+                            <th>Satuan &amp; harga</th>
+                            <th>Katalog</th>
+                            <th class="!text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($products as $product)
+                            @php $isLow = $product->stock_qty <= $product->min_stock_alert; @endphp
+                            <tr wire:key="row-prod-{{ $product->id }}">
+                                <td>
+                                    <div class="flex items-center gap-3">
+                                        <div class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-base-200">
+                                            @if ($product->image_path)
+                                                <img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}">
+                                            @else
+                                                <span class="text-2xl">{{ $product->category->icon ?? '📦' }}</span>
+                                            @endif
+                                        </div>
+                                        <div class="min-w-0">
+                                            <p class="font-bold">{{ $product->name }}</p>
+                                            <p class="text-xs text-base-content/55">{{ $product->category->name }}</p>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="whitespace-nowrap">
+                                    <span class="shop-pill {{ $isLow ? 'bg-warning/25 text-warning-content' : 'bg-accent/12 text-primary' }}">
+                                        {{ $isLow ? 'Menipis: ' : '' }}{{ $product->formatted_stock }}
+                                    </span>
+                                </td>
+                                <td>
+                                    <ul class="space-y-0.5">
+                                        @foreach ($product->units as $unit)
+                                            @php $unitAvailable = $unit->conversion_qty > 0 ? (int) floor($product->stock_qty / $unit->conversion_qty) : 0; @endphp
+                                            <li class="flex items-baseline gap-3">
+                                                <span class="min-w-24 flex-1">{{ $unit->unit_name }}</span>
+                                                <strong class="whitespace-nowrap tabular-nums">Rp{{ number_format($unit->price, 0, ',', '.') }}</strong>
+                                                <span class="w-14 whitespace-nowrap text-right text-xs {{ $unitAvailable > 0 ? 'text-base-content/50' : 'font-semibold text-error' }}">{{ $unitAvailable > 0 ? 'sisa ' . $unitAvailable : 'habis' }}</span>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </td>
+                                <td>
+                                    <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+                                        <input type="checkbox" wire:click="toggleActive({{ $product->id }})" @checked($product->is_active) class="toggle toggle-primary toggle-sm" aria-label="Tampilkan {{ $product->name }} di katalog">
+                                        {{ $product->is_active ? 'Tampil' : 'Disembunyikan' }}
+                                    </label>
+                                </td>
+                                <td>
+                                    <div class="flex justify-end gap-1.5">
+                                        <button type="button" wire:click="openRestock({{ $product->id }})" class="shop-btn shop-btn-primary shop-btn-sm">Restok</button>
+                                        <button type="button" wire:click="openEditModal({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm">Ubah</button>
+                                        <button type="button" wire:click="openStockHistory({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm !px-2" aria-label="Riwayat stok {{ $product->name }}" title="Riwayat stok">
+                                            <x-shop.icon name="history" class="size-4" />
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     {{ $products->links('components.admin.pagination') }}
@@ -109,7 +184,7 @@
             :title="$editingProductId ? 'Ubah produk' : 'Produk baru'"
             subtitle="Isi 3 bagian: barang, harga, stok"
             close="$set('showProductModal', false)"
-            confirm-close="Tutup form? Isian yang belum disimpan akan hilang."
+            confirm-close="Isian yang belum disimpan akan hilang."
             :backdrop="false"
             :wide="true"
         >
@@ -244,7 +319,11 @@
                                         >✕</button>
                                     </div>
                                 @endif
-                                <input type="file" x-on:change="handleProductPhoto($event)" accept="image/*" class="file-input file-input-bordered w-full rounded-xl" />
+                                <label class="shop-btn shop-btn-quiet flex-1 has-focus-visible:outline-2 has-focus-visible:outline-accent">
+                                    <x-shop.icon name="camera" />
+                                    {{ $photo || ($existingImagePath && ! $removeExistingPhoto) ? 'Ganti foto' : 'Pilih foto' }}
+                                    <input type="file" x-on:change="handleProductPhoto($event)" accept="image/*" class="sr-only">
+                                </label>
                             </div>
                             <p x-show="compressing" style="display: none;" class="text-[11px] text-info mt-1">Mengoptimalkan ukuran foto...</p>
                             @error('photo') <p class="shop-error" data-error>{{ $message }}</p> @enderror
@@ -301,16 +380,11 @@
                                     </label>
 
                                     @if (count($units) > 1)
-                                        <button
-                                            type="button"
-                                            wire:click="removeUnitRow({{ $index }})"
-                                            @if (!empty($unit['has_orders']))
-                                                wire:confirm="Satuan ini pernah dipakai di nota pesanan lama. Yakin ingin menghapusnya?"
-                                            @endif
-                                            class="shop-btn shop-btn-sm text-error"
-                                        >
-                                            Hapus
-                                        </button>
+                                        @if (! empty($unit['has_orders']))
+                                            <button type="button" wire:key="del-used-{{ $index }}" x-on:click="$store.dialog.ask({ title: 'Hapus satuan ini?', text: 'Satuan ini pernah dipakai di nota pesanan lama.', ok: 'Ya, hapus', danger: true, action: () => $wire.removeUnitRow({{ $index }}) })" class="shop-btn shop-btn-sm text-error">Hapus</button>
+                                        @else
+                                            <button type="button" wire:key="del-{{ $index }}" wire:click="removeUnitRow({{ $index }})" class="shop-btn shop-btn-sm text-error">Hapus</button>
+                                        @endif
                                     @endif
                                 </div>
 
@@ -500,7 +574,7 @@
                 </form>
 
             <x-slot:footer>
-                <button type="button" wire:click="$set('showProductModal', false)" wire:confirm="Tutup form? Isian yang belum disimpan akan hilang." class="shop-btn shop-btn-quiet">Batal</button>
+                <button type="button" x-on:click="$store.dialog.ask({ title: 'Tutup formulir?', text: 'Isian yang belum disimpan akan hilang.', ok: 'Tutup', cancel: 'Lanjut isi', danger: true, action: () => $wire.set('showProductModal', false) })" class="shop-btn shop-btn-quiet">Batal</button>
                 <button type="submit" form="product-form" wire:loading.attr="disabled" wire:target="saveProduct, photo" class="shop-btn shop-btn-primary flex-1">
                     <span wire:loading wire:target="saveProduct" class="loading loading-spinner loading-xs"></span>
                     Simpan produk
@@ -519,7 +593,7 @@
         @endphp
 
         <x-admin.modal title="Restok" :subtitle="$restockProduct->name" close="$set('restockProductId', null)">
-            <form id="restock-form" wire:submit="submitRestock" class="space-y-4">
+            <form id="restock-form" wire:submit="submitRestock" novalidate class="space-y-4">
                 <p class="text-[13px] text-base-content/60">Stok saat ini <strong class="text-base-content">{{ $restockProduct->formatted_stock }}</strong></p>
 
                 <fieldset>
@@ -600,25 +674,81 @@
         </x-admin.modal>
     @endif
 
-    {{-- Kategori baru --}}
+    {{-- Kelola kategori --}}
     @if ($showCategoryModal)
-        <x-admin.modal title="Kategori baru" close="$set('showCategoryModal', false)">
-            <form id="category-form" wire:submit="saveCategory" class="grid grid-cols-4 gap-2.5">
-                <div>
-                    <label for="catIcon" class="shop-label">Ikon</label>
-                    <input id="catIcon" type="text" wire:model="newCategoryIcon" class="shop-input text-center">
+        <x-admin.modal title="Kelola kategori" subtitle="Tambah, ubah nama, atau hapus" close="$set('showCategoryModal', false)">
+            <form id="category-form" wire:submit="saveCategory" novalidate class="rounded-2xl bg-base-200 p-3">
+                <p class="mb-2.5 text-[13px] font-extrabold">{{ $editingCategoryId ? 'Ubah kategori' : 'Tambah kategori' }}</p>
+                <div class="grid grid-cols-4 gap-2.5">
+                    <div>
+                        <label for="catIcon" class="shop-label">Ikon</label>
+                        <input id="catIcon" type="text" wire:model="newCategoryIcon" class="shop-input text-center">
+                    </div>
+                    <div class="col-span-3">
+                        <label for="catName" class="shop-label">Nama kategori</label>
+                        <input id="catName" type="text" wire:model="newCategoryName" placeholder="Misal: Bumbu dapur" class="shop-input">
+                    </div>
                 </div>
-                <div class="col-span-3">
-                    <label for="catName" class="shop-label">Nama kategori</label>
-                    <input id="catName" type="text" wire:model="newCategoryName" placeholder="Misal: Bumbu dapur" class="shop-input">
+                @error('newCategoryName') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                @error('newCategoryIcon') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+
+                <div class="mt-3 flex gap-2">
+                    @if ($editingCategoryId)
+                        <button type="button" wire:click="resetCategoryForm" class="shop-btn shop-btn-quiet shop-btn-sm">Batal</button>
+                    @endif
+                    <button type="submit" wire:loading.attr="disabled" wire:target="saveCategory" class="shop-btn shop-btn-primary shop-btn-sm flex-1">
+                        {{ $editingCategoryId ? 'Simpan perubahan' : 'Tambah kategori' }}
+                    </button>
                 </div>
-                @error('newCategoryName') <p class="shop-error col-span-4" data-error>{{ $message }}</p> @enderror
-                @error('newCategoryIcon') <p class="shop-error col-span-4" data-error>{{ $message }}</p> @enderror
             </form>
 
-            <x-slot:footer>
-                <button type="submit" form="category-form" class="shop-btn shop-btn-primary flex-1">Simpan kategori</button>
-            </x-slot:footer>
+            <ul class="mt-3 divide-y divide-base-300">
+                @forelse ($categories as $cat)
+                    <li wire:key="manage-cat-{{ $cat->id }}" class="py-2.5">
+                        <div class="flex items-center gap-3">
+                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-base-200 text-xl">{{ $cat->icon }}</span>
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-[13px] font-bold">{{ $cat->name }}</p>
+                                <p class="text-xs text-base-content/55">{{ $cat->products_count }} produk</p>
+                            </div>
+                            <button type="button" wire:click="editCategory({{ $cat->id }})" class="shop-iconbtn text-base-content/70" aria-label="Ubah kategori {{ $cat->name }}" title="Ubah">
+                                <x-shop.icon name="edit" class="size-4" />
+                            </button>
+                            <button type="button" wire:click="confirmDeleteCategory({{ $cat->id }})" class="shop-iconbtn -ml-2 text-error" aria-label="Hapus kategori {{ $cat->name }}" title="Hapus">
+                                <x-shop.icon name="trash" class="size-4" />
+                            </button>
+                        </div>
+
+                        @if ($deletingCategoryId === $cat->id)
+                            <div class="mt-2 rounded-xl bg-error/8 p-3">
+                                <p class="text-[13px] font-semibold">Hapus kategori {{ $cat->name }}?</p>
+
+                                @if ($cat->products_count > 0 && $categories->count() < 2)
+                                    <p class="mt-1 text-xs text-base-content/65">Kategori ini masih berisi produk dan belum ada kategori lain untuk menampungnya. Tambahkan kategori lain dulu.</p>
+                                @elseif ($cat->products_count > 0)
+                                    <label for="moveTo" class="mt-2 block text-xs text-base-content/65">{{ $cat->products_count }} produk di dalamnya dipindahkan ke:</label>
+                                    <select id="moveTo" wire:model="moveToCategoryId" class="shop-input mt-1">
+                                        <option value="">Pilih kategori tujuan</option>
+                                        @foreach ($categories->where('id', '!=', $cat->id) as $target)
+                                            <option value="{{ $target->id }}">{{ $target->icon }} {{ $target->name }}</option>
+                                        @endforeach
+                                    </select>
+                                    @error('moveToCategoryId') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                                @endif
+
+                                <div class="mt-2.5 flex gap-2">
+                                    <button type="button" wire:click="resetCategoryForm" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">Tidak jadi</button>
+                                    @if ($cat->products_count === 0 || $categories->count() > 1)
+                                        <button type="button" wire:click="deleteCategory" wire:loading.attr="disabled" class="shop-btn shop-btn-sm flex-1 bg-error text-error-content">Ya, hapus</button>
+                                    @endif
+                                </div>
+                            </div>
+                        @endif
+                    </li>
+                @empty
+                    <li class="py-6 text-center text-sm text-base-content/55">Belum ada kategori.</li>
+                @endforelse
+            </ul>
         </x-admin.modal>
     @endif
 </div>

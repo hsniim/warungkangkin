@@ -144,3 +144,48 @@ function warungBeep() {
         // Audio tidak tersedia: notifikasi teks tetap tampil
     }
 }
+
+// 7. Dialog konfirmasi bergaya warung (pengganti confirm() bawaan peramban)
+document.addEventListener('alpine:init', () => {
+    Alpine.store('dialog', {
+        open: false,
+        title: '',
+        text: '',
+        ok: 'Ya',
+        cancel: 'Batal',
+        danger: false,
+        action: null,
+
+        ask({ title, text = '', ok = 'Ya', cancel = 'Batal', danger = false, action }) {
+            Object.assign(this, { title, text, ok, cancel, danger, action, open: true });
+        },
+        yes() {
+            const action = this.action;
+            this.close();
+            action?.();
+        },
+        close() {
+            this.open = false;
+            this.action = null;
+        },
+    });
+});
+document.addEventListener('livewire:navigating', () => window.Alpine?.store('dialog')?.close());
+
+// 8. Galat server tampil sebagai dialog warung, bukan jendela galat mentah
+document.addEventListener('livewire:init', () => {
+    Livewire.hook('request', ({ fail }) => {
+        fail(({ status, preventDefault }) => {
+            if (status < 500) return;
+            preventDefault();
+            Alpine.store('dialog').ask({
+                title: 'Terjadi kendala',
+                text: 'Permintaan belum berhasil diproses. Muat ulang halaman lalu coba lagi.',
+                ok: 'Muat ulang',
+                cancel: 'Tutup',
+                danger: true,
+                action: () => window.location.reload(),
+            });
+        });
+    });
+});

@@ -92,5 +92,7 @@
         <x-shop.toast />
     @endpersist
 
+    <x-shop.confirm />
+
 </body>
 </html>

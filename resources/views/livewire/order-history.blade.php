@@ -32,7 +32,7 @@
 
     <div class="mx-auto max-w-xl space-y-3 px-3 pt-3">
         {{-- Cari nota dengan nomor WhatsApp --}}
-        <form wire:submit="searchOrders" class="rounded-2xl bg-base-100 p-4">
+        <form wire:submit="searchOrders" novalidate class="rounded-2xl bg-base-100 p-4">
             <label for="phone" class="shop-label">Cari pesanan dengan nomor WhatsApp</label>
             <div class="flex gap-2">
                 <input id="phone" type="tel" inputmode="tel" autocomplete="tel" wire:model="phone" placeholder="081234567890" class="shop-input min-w-0 flex-1">

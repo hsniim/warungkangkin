@@ -36,14 +36,14 @@
     </div>
 
     {{-- Pencarian & filter --}}
-    <div class="sticky top-14 z-10 -mx-3 space-y-2 bg-base-200 px-3 py-2 sm:-mx-4 sm:px-4">
-        <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent">
+    <div class="admin-toolbar space-y-2 lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-x-3 lg:gap-y-2 lg:space-y-0">
+        <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent lg:order-2 lg:h-10 lg:w-96 lg:rounded-lg">
             <span class="sr-only">Cari pesanan</span>
             <x-shop.icon name="search" class="text-base-content/50" />
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Kode nota, nama, atau nomor WA" class="min-w-0 flex-1 bg-transparent text-base outline-none">
         </label>
 
-        <div class="no-scrollbar flex gap-2 overflow-x-auto">
+        <div class="no-scrollbar flex gap-2 overflow-x-auto lg:order-1">
             @foreach (['active' => 'Aktif', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan', 'all' => 'Semua'] as $key => $label)
                 <button type="button" wire:click="$set('statusFilter', '{{ $key }}')" x-on:click="stage = 'semua'" class="shop-chip {{ $statusFilter === $key ? 'shop-chip-active' : '' }}">
                     {{ $label }}
@@ -53,7 +53,7 @@
         </div>
 
         @if ($isActiveTab && $orders->isNotEmpty())
-            <div class="no-scrollbar flex gap-1 overflow-x-auto text-[13px] font-semibold">
+            <div class="no-scrollbar flex gap-1 overflow-x-auto text-[13px] font-semibold lg:order-3 lg:w-full lg:border-b lg:border-base-300">
                 @foreach (['semua' => 'Semua tahap', 'bayar' => 'Cek pembayaran', 'kemas' => 'Perlu dikemas', 'siap' => 'Siap diambil'] as $key => $label)
                     <button type="button" x-on:click="stage = '{{ $key }}'" class="shrink-0 cursor-pointer border-b-2 px-2 py-1.5" :class="stage === '{{ $key }}' ? 'border-accent text-primary' : 'border-transparent text-base-content/55'">
                         {{ $label }}
@@ -71,7 +71,7 @@
     </div>
 
     {{-- Daftar pesanan --}}
-    <div class="grid items-start gap-3 xl:grid-cols-2">
+    <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:hidden">
         @forelse ($orders as $order)
             @php
                 $waCust = preg_replace('/^0/', '62', preg_replace('/\D+/', '', $order->customer_phone));
@@ -130,7 +130,7 @@
                 </ul>
 
                 @if ($order->notes)
-                    <p class="mt-2 rounded-xl bg-warning/15 px-3 py-2 text-[13px] font-medium text-warning-content">Catatan: {{ $order->notes }}</p>
+                    <p class="mt-2 break-words rounded-xl bg-warning/15 px-3 py-2 text-[13px] font-medium text-warning-content">Catatan: {{ $order->notes }}</p>
                 @endif
 
                 @if (! $closed)
@@ -165,8 +165,100 @@
                 @endif
             </article>
         @empty
-            <x-admin.empty icon="receipt" title="Belum ada pesanan di sini" text="Pesanan baru muncul otomatis setiap 15 detik." class="xl:col-span-2" />
+            <x-admin.empty icon="receipt" title="Belum ada pesanan di sini" text="Pesanan baru muncul otomatis setiap 15 detik." />
         @endforelse
+    </div>
+
+    {{-- Desktop: tabel antrean --}}
+    <div class="hidden xl:block">
+        @if ($orders->isEmpty())
+            <x-admin.empty icon="receipt" title="Belum ada pesanan di sini" text="Pesanan baru muncul otomatis setiap 15 detik." />
+        @else
+            <div class="admin-panel">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Nota</th>
+                            <th>Pembeli</th>
+                            <th>Barang</th>
+                            <th>Jam ambil</th>
+                            <th class="!text-right">Total</th>
+                            <th class="!text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($orders as $order)
+                            @php
+                                $waCust = preg_replace('/^0/', '62', preg_replace('/\D+/', '', $order->customer_phone));
+                                $waReadyMsg = urlencode("Halo Kak *{$order->customer_name}*, pesanan Anda di *{$storeSetting->store_name}* dengan kode nota *{$order->order_code}* sudah *SIAP DIAMBIL* di warung. Terima kasih!");
+                                [$statusLabel, $statusTone] = $statusMap[$order->order_status] ?? [$order->order_status, 'bg-base-200'];
+                                $stageKey = match ($order->order_status) {
+                                    'pending' => 'bayar',
+                                    'confirmed', 'packing' => 'kemas',
+                                    'ready_for_pickup' => 'siap',
+                                    default => 'lain',
+                                };
+                                $closed = in_array($order->order_status, ['completed', 'cancelled'], true);
+                                $canVerify = ! $closed && $order->payment_status !== 'paid' && in_array($order->payment_method, ['qris', 'transfer'], true);
+                                $canReady = in_array($order->order_status, ['confirmed', 'packing'], true);
+                                $canComplete = $order->order_status === 'ready_for_pickup';
+                            @endphp
+                            <tr wire:key="row-{{ $order->id }}" @if ($isActiveTab) x-show="stage === 'semua' || stage === '{{ $stageKey }}'" @endif>
+                                <td class="whitespace-nowrap">
+                                    <span class="shop-pill {{ $statusTone }}">{{ $statusLabel }}</span>
+                                    <p class="mt-1.5 font-bold">{{ $order->order_code }}</p>
+                                    <p class="text-xs text-base-content/55">Masuk {{ $order->created_at->timezone('Asia/Jakarta')->format('d M, H:i') }}</p>
+                                </td>
+                                <td>
+                                    <p class="font-bold">{{ $order->customer_name }}</p>
+                                    <a href="https://wa.me/{{ $waCust }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-base-content/60 hover:text-primary">
+                                        <x-shop.icon name="chat" class="size-3.5" /> {{ $order->customer_phone }}
+                                    </a>
+                                </td>
+                                <td class="min-w-48">
+                                    <ul class="space-y-0.5">
+                                        @foreach ($order->items as $item)
+                                            <li><strong>{{ $item->qty }} ×</strong> {{ $item->product_name_snapshot }} <span class="text-base-content/55">{{ $item->unit_name_snapshot }}</span></li>
+                                        @endforeach
+                                    </ul>
+                                    @if ($order->notes)
+                                        <p class="mt-1.5 rounded-md bg-warning/15 px-2 py-1 text-xs font-medium text-warning-content [overflow-wrap:anywhere]">Catatan: {{ $order->notes }}</p>
+                                    @endif
+                                </td>
+                                <td class="max-w-36">{{ $order->pickup_time_slot }}</td>
+                                <td class="whitespace-nowrap text-right">
+                                    <p class="text-sm font-extrabold">Rp{{ number_format($order->total_amount, 0, ',', '.') }}</p>
+                                    <p class="text-xs font-semibold {{ $order->payment_status === 'paid' ? 'text-primary' : ($order->payment_status === 'waiting_verification' ? 'text-info' : 'text-base-content/55') }}">
+                                        {{ $payLabels[$order->payment_method] ?? $order->payment_method }},
+                                        {{ ['paid' => 'lunas', 'waiting_verification' => 'cek bukti', 'unpaid' => 'belum bayar', 'cancelled' => 'batal'][$order->payment_status] ?? $order->payment_status }}
+                                    </p>
+                                    @if ($order->payment_proof_path)
+                                        <button type="button" wire:click="$set('previewProofUrl', '/storage/{{ ltrim($order->payment_proof_path, '/') }}')" class="mt-1 cursor-pointer text-xs font-bold text-info hover:underline">Lihat bukti</button>
+                                    @endif
+                                </td>
+                                <td>
+                                    @if (! $closed)
+                                        <div class="ml-auto flex w-36 flex-col gap-1.5">
+                                            @if ($canVerify)
+                                                <button type="button" wire:click="askVerifyPayment({{ $order->id }})" class="shop-btn shop-btn-sm {{ $canReady || $canComplete ? 'shop-btn-outline' : 'shop-btn-primary' }}">Tandai lunas</button>
+                                            @endif
+                                            @if ($canReady)
+                                                <button type="button" wire:click="askUpdateOrderStatus({{ $order->id }}, 'ready_for_pickup')" class="shop-btn shop-btn-sm shop-btn-primary">Siap diambil</button>
+                                            @endif
+                                            @if ($canComplete)
+                                                <button type="button" wire:click="askUpdateOrderStatus({{ $order->id }}, 'completed')" class="shop-btn shop-btn-sm shop-btn-primary">Sudah diambil</button>
+                                                <a href="https://wa.me/{{ $waCust }}?text={{ $waReadyMsg }}" target="_blank" rel="noopener" class="shop-btn shop-btn-sm shop-btn-outline">Kabari via WA</a>
+                                            @endif
+                                            <button type="button" wire:click="askCancelOrder({{ $order->id }})" class="shop-btn shop-btn-sm text-error hover:bg-error/8">Batalkan</button>
+                                        </div>
+                                    @endif
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     @if ($previewProofUrl)

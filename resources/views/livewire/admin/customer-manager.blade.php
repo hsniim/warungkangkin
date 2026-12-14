@@ -1,6 +1,6 @@
 <div class="space-y-3">
-    <div class="flex flex-col gap-2 sm:flex-row">
-        <label class="flex h-12 shrink-0 items-center sm:flex-1 gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent">
+    <div class="admin-toolbar flex flex-col gap-2 sm:flex-row lg:justify-between">
+        <label class="flex h-12 shrink-0 items-center sm:flex-1 lg:h-10 lg:max-w-md lg:rounded-lg gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent">
             <span class="sr-only">Cari pelanggan</span>
             <x-shop.icon name="search" class="text-base-content/50" />
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Nama, nomor WA, atau email" class="min-w-0 flex-1 bg-transparent text-base outline-none">
@@ -10,7 +10,7 @@
         </button>
     </div>
 
-    <div class="grid items-start gap-3 xl:grid-cols-2">
+    <div class="grid grid-cols-1 items-start gap-3 lg:grid-cols-2 xl:hidden">
         @forelse ($customers as $cust)
             @php
                 $displayEmail = str_ends_with((string) $cust->email, '@warungkangkin.local') ? null : $cust->email;
@@ -54,8 +54,59 @@
                 </div>
             </article>
         @empty
-            <x-admin.empty icon="users" title="Belum ada pelanggan yang cocok" text="Akun yang didaftarkan pembeli akan muncul di sini." class="xl:col-span-2" />
+            <x-admin.empty icon="users" title="Belum ada pelanggan yang cocok" text="Akun yang didaftarkan pembeli akan muncul di sini." />
         @endforelse
+    </div>
+
+    {{-- Desktop: tabel pelanggan --}}
+    <div class="hidden xl:block">
+        @if ($customers->isEmpty())
+            <x-admin.empty icon="users" title="Tidak ada pelanggan" text="Ubah kata kunci atau tambah pelanggan baru." />
+        @else
+            <div class="admin-panel">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>WhatsApp</th>
+                            <th>Email</th>
+                            <th class="!text-right">Belanja selesai</th>
+                            <th class="!text-right">Total belanja</th>
+                            <th class="!text-right">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach ($customers as $cust)
+                            @php
+                                $displayEmail = str_ends_with((string) $cust->email, '@warungkangkin.local') ? null : $cust->email;
+                                $waNum = preg_replace('/^0/', '62', preg_replace('/\D+/', '', (string) $cust->phone));
+                            @endphp
+                            <tr wire:key="row-cust-{{ $cust->id }}">
+                                <td class="!align-middle font-bold">{{ $cust->name }}</td>
+                                <td class="!align-middle">
+                                    @if ($cust->phone)
+                                        <a href="https://wa.me/{{ $waNum }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-primary">
+                                            <x-shop.icon name="chat" class="size-4" /> {{ $cust->phone }}
+                                        </a>
+                                    @else
+                                        <span class="text-base-content/45">Belum ada</span>
+                                    @endif
+                                </td>
+                                <td class="!align-middle text-base-content/70 [overflow-wrap:anywhere]">{{ $displayEmail ?? '-' }}</td>
+                                <td class="!align-middle text-right tabular-nums">{{ $cust->completed_orders_count }} kali</td>
+                                <td class="!align-middle text-right font-bold tabular-nums">Rp{{ number_format((float) ($cust->completed_total_spent ?? 0), 0, ',', '.') }}</td>
+                                <td class="!align-middle">
+                                    <div class="flex justify-end gap-1.5">
+                                        <button type="button" wire:click="openEditModal({{ $cust->id }})" class="shop-btn shop-btn-quiet shop-btn-sm">Ubah</button>
+                                        <button type="button" wire:click="confirmDeleteCustomer({{ $cust->id }})" class="shop-btn shop-btn-sm text-error hover:bg-error/8">Hapus</button>
+                                    </div>
+                                </td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        @endif
     </div>
 
     {{ $customers->links('components.admin.pagination') }}

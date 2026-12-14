@@ -274,3 +274,45 @@ body:not([data-page='home']) .cart-bar {
         @apply bg-base-200/40;
     }
 }
+
+/* Isi grid admin tidak boleh melebarkan halaman, sepanjang apa pun nama barang atau catatannya */
+[data-admin] main .grid > * {
+    min-width: 0;
+}
+
+/*
+ * Bilah cari & filter admin: menempel tepat di bawah header dengan jarak atas dan bawah yang sama.
+ * Sengaja di luar @layer agar menang atas margin dari utility space-y.
+ */
+.admin-toolbar {
+    position: sticky;
+    top: calc(3.5rem + 1px); /* tinggi header + garis bawahnya */
+    z-index: 10;
+    margin: -0.75rem -0.75rem 0;
+    padding: 0.75rem;
+    background: var(--color-base-200);
+}
+
+@media (min-width: 40rem) {
+    .admin-toolbar {
+        margin-inline: -1rem;
+        padding-inline: 1rem;
+    }
+}
+
+@media (min-width: 64rem) {
+    .admin-toolbar {
+        top: calc(4rem + 1px);
+        margin-inline: -2rem;
+        padding-inline: 2rem;
+    }
+}
+
+/*
+ * Navigasi bawah admin selalu tampil saat menggulir, dan baru disembunyikan
+ * ketika sedang mengisi data (formulir terbuka atau papan ketik aktif).
+ */
+body[data-admin]:has([data-modal]) [data-bottomnav],
+body[data-admin]:has(main form :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea):focus) [data-bottomnav] {
+    display: none;
+}

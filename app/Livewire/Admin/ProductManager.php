@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -61,10 +62,13 @@ class ProductManager extends Component
     // State Modal Riwayat Mutasi Stok
     public ?int $historyProductId = null;
 
-    // State Modal Tambah Kategori Cepat
+    // State Modal Kelola Kategori (tambah, ubah nama, hapus)
     public bool $showCategoryModal = false;
     public string $newCategoryName = '';
     public string $newCategoryIcon = '📦';
+    public ?int $editingCategoryId = null;
+    public ?int $deletingCategoryId = null;
+    public ?int $moveToCategoryId = null;
 
     public function updatedSearch(): void
     {
@@ -422,33 +426,117 @@ class ProductManager extends Component
         $this->historyProductId = $productId;
     }
 
-    // --- Fitur Tambah Kategori Cepat ---
+    // --- Kelola Kategori ---
+    public function openCategoryModal(): void
+    {
+        $this->resetCategoryForm();
+        $this->showCategoryModal = true;
+    }
+
+    public function editCategory(int $categoryId): void
+    {
+        $category = Category::findOrFail($categoryId);
+
+        $this->resetCategoryForm();
+        $this->editingCategoryId = $category->id;
+        $this->newCategoryName = $category->name;
+        $this->newCategoryIcon = $category->icon ?: '📦';
+    }
+
+    public function resetCategoryForm(): void
+    {
+        $this->reset(['newCategoryName', 'editingCategoryId', 'deletingCategoryId', 'moveToCategoryId']);
+        $this->newCategoryIcon = '📦';
+        $this->resetErrorBag();
+    }
+
     public function saveCategory(): void
     {
+        $this->newCategoryName = trim($this->newCategoryName);
+
         $this->validate([
-            'newCategoryName' => ['required', 'string', 'min:2', 'max:100'],
+            'newCategoryName' => ['required', 'string', 'min:2', 'max:100', Rule::unique('categories', 'name')->ignore($this->editingCategoryId)],
             'newCategoryIcon' => ['required', 'string', 'max:10'],
+        ], [
+            'newCategoryName.required' => 'Nama kategori wajib diisi.',
+            'newCategoryName.min' => 'Nama kategori minimal 2 huruf.',
+            'newCategoryName.unique' => 'Nama kategori ini sudah dipakai.',
+            'newCategoryIcon.required' => 'Isi satu emoji sebagai ikon.',
         ]);
 
-        $slug = Str::slug($this->newCategoryName);
-        if (Category::where('slug', $slug)->exists()) {
-            $slug .= '-' . strtolower(Str::random(3));
+        if ($this->editingCategoryId) {
+            // Slug sengaja dipertahankan agar tautan katalog lama tetap berlaku
+            $category = Category::findOrFail($this->editingCategoryId);
+            $category->update([
+                'name' => $this->newCategoryName,
+                'icon' => trim($this->newCategoryIcon),
+            ]);
+            $message = "Kategori {$category->name} diperbarui.";
+        } else {
+            $slug = Str::slug($this->newCategoryName) ?: 'kategori';
+            if (Category::where('slug', $slug)->exists()) {
+                $slug .= '-' . strtolower(Str::random(3));
+            }
+
+            $category = Category::create([
+                'name' => $this->newCategoryName,
+                'slug' => $slug,
+                'icon' => trim($this->newCategoryIcon),
+                'sort_order' => (Category::max('sort_order') ?? 0) + 1,
+                'is_active' => true,
+            ]);
+
+            $this->category_id = $category->id;
+            $message = "Kategori {$category->name} ditambahkan.";
         }
-
-        $category = Category::create([
-            'name' => trim($this->newCategoryName),
-            'slug' => $slug,
-            'icon' => trim($this->newCategoryIcon),
-            'sort_order' => (Category::max('sort_order') ?? 0) + 1,
-            'is_active' => true,
-        ]);
 
         Cache::forget('active_categories');
 
-        $this->category_id = $category->id;
-        $this->reset(['showCategoryModal', 'newCategoryName']);
-        $this->newCategoryIcon = '📦';
-        $this->dispatch('toast', message: "Kategori {$category->name} ditambahkan.", type: 'success');
+        $this->resetCategoryForm();
+        $this->dispatch('toast', message: $message, type: 'success');
+    }
+
+    public function confirmDeleteCategory(int $categoryId): void
+    {
+        $this->resetCategoryForm();
+        $this->deletingCategoryId = $categoryId;
+    }
+
+    public function deleteCategory(): void
+    {
+        $category = Category::withCount('products')->findOrFail($this->deletingCategoryId);
+
+        // Produk tidak boleh kehilangan kategori: pindahkan dulu sebelum menghapus
+        if ($category->products_count > 0) {
+            $this->validate([
+                'moveToCategoryId' => ['required', 'exists:categories,id', Rule::notIn([$category->id])],
+            ], [
+                'moveToCategoryId.required' => 'Pilih kategori tujuan untuk produknya.',
+                'moveToCategoryId.not_in' => 'Pilih kategori lain sebagai tujuan.',
+            ]);
+        }
+
+        DB::transaction(function () use ($category) {
+            if ($category->products_count > 0) {
+                $category->products()->update(['category_id' => $this->moveToCategoryId]);
+            }
+
+            $category->delete();
+        });
+
+        Cache::forget('active_categories');
+
+        if ($this->categoryFilter === (string) $category->id) {
+            $this->categoryFilter = '';
+            $this->resetPage();
+        }
+
+        if ($this->category_id === $category->id) {
+            $this->category_id = null;
+        }
+
+        $this->resetCategoryForm();
+        $this->dispatch('toast', message: "Kategori {$category->name} dihapus.", type: 'success');
     }
 
     private function resetProductForm(): void
@@ -494,7 +582,7 @@ class ProductManager extends Component
 
     public function render()
     {
-        $categories = Category::orderBy('sort_order')->get();
+        $categories = Category::withCount('products')->orderBy('sort_order')->get();
         $lowStockCount = Product::whereColumn('stock_qty', '<=', 'min_stock_alert')->count();
 
         $products = Product::with(['category', 'units'])

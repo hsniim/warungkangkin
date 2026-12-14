@@ -1,4 +1,4 @@
-<div class="grid items-start gap-3 lg:grid-cols-2">
+<div class="grid grid-cols-1 items-start gap-3 lg:max-w-5xl lg:grid-cols-2 lg:gap-5">
     {{-- QRIS --}}
     <section class="shop-card space-y-4" x-data="{ on: @js($qrisActive) }">
         <div class="flex items-center justify-between gap-3">
@@ -10,7 +10,7 @@
         </div>
 
         <form
-            wire:submit="saveQris"
+            wire:submit="saveQris" novalidate
             x-data="{
                 compressing: false,
                 async handleQrisFile(event) {
@@ -55,13 +55,13 @@
     </section>
 
     {{-- Rekening bank --}}
-    <section class="shop-card space-y-3" x-data="{ remove: null }">
+    <section class="shop-card space-y-3">
         <h2 class="shop-title">Rekening transfer</h2>
 
         @forelse ($bankAccounts as $bank)
             <div wire:key="bank-{{ $bank->id }}" class="rounded-2xl border border-base-300 p-3">
                 @if ($editingBankId === $bank->id)
-                    <form wire:submit="updateBankAccount" class="space-y-2.5">
+                    <form wire:submit="updateBankAccount" novalidate class="space-y-2.5">
                         <input type="text" wire:model="editBankName" placeholder="Nama bank" aria-label="Nama bank" class="shop-input">
                         <input type="text" inputmode="numeric" wire:model="editAccountNumber" placeholder="Nomor rekening" aria-label="Nomor rekening" class="shop-input">
                         <input type="text" wire:model="editAccountHolder" placeholder="Atas nama" aria-label="Atas nama" class="shop-input">
@@ -89,23 +89,16 @@
                         <button type="button" wire:click="startEditBank({{ $bank->id }})" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">
                             <x-shop.icon name="edit" class="size-4" /> Ubah
                         </button>
-                        <button type="button" x-on:click="remove = {{ $bank->id }}" x-show="remove !== {{ $bank->id }}" class="shop-btn shop-btn-sm text-error">Hapus</button>
+                        <button type="button" x-on:click="$store.dialog.ask({ title: 'Hapus rekening?', text: @js($bank->provider_name . ' ' . $bank->account_number . ' tidak akan bisa dipilih pembeli lagi.'), ok: 'Ya, hapus', danger: true, action: () => $wire.deleteBankAccount({{ $bank->id }}) })" class="shop-btn shop-btn-sm text-error">Hapus</button>
                     </div>
 
-                    <div x-cloak x-show="remove === {{ $bank->id }}" class="mt-2 rounded-xl bg-error/8 p-3">
-                        <p class="text-[13px] font-semibold">Hapus rekening {{ $bank->provider_name }} {{ $bank->account_number }}?</p>
-                        <div class="mt-2 flex gap-2">
-                            <button type="button" x-on:click="remove = null" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">Tidak jadi</button>
-                            <button type="button" wire:click="deleteBankAccount({{ $bank->id }})" class="shop-btn shop-btn-sm flex-1 bg-error text-error-content">Ya, hapus</button>
-                        </div>
-                    </div>
                 @endif
             </div>
         @empty
             <p class="text-[13px] text-base-content/55">Belum ada rekening. Tambahkan agar pembeli bisa bayar lewat transfer.</p>
         @endforelse
 
-        <form wire:submit="addBankAccount" class="space-y-2.5 border-t border-base-300 pt-3">
+        <form wire:submit="addBankAccount" novalidate class="space-y-2.5 border-t border-base-300 pt-3">
             <p class="text-[13px] font-bold">Tambah rekening</p>
             <input type="text" wire:model="bankName" placeholder="Bank, misal BCA" aria-label="Nama bank" class="shop-input">
             @error('bankName') <p class="shop-error" data-error>{{ $message }}</p> @enderror

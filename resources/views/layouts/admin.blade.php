@@ -95,7 +95,7 @@
     </div>
 
     {{-- Navigasi bawah (ponsel) --}}
-    <nav class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 lg:hidden" style="padding-bottom: env(safe-area-inset-bottom)" aria-label="Menu admin">
+    <nav data-bottomnav class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 lg:hidden" style="padding-bottom: env(safe-area-inset-bottom)" aria-label="Menu admin">
         <div class="mx-auto grid h-16 max-w-xl grid-cols-4 text-[11px] font-semibold">
             @foreach ($primary as $route => $label)
                 <a href="{{ route($route) }}" wire:navigate class="flex flex-col items-center justify-center gap-1 {{ $active === $route ? 'text-primary' : 'text-base-content/55' }}">
@@ -145,6 +145,8 @@
     @persist('toast')
         <x-shop.toast />
     @endpersist
+
+    <x-shop.confirm />
 
 </body>
 </html>

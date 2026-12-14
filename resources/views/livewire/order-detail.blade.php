@@ -142,7 +142,7 @@
 
                 @if ($order->payment_status !== 'paid')
                     <form
-                        wire:submit="uploadProof"
+                        wire:submit="uploadProof" novalidate
                         x-data="{
                             compressing: false,
                             async handleFile(event) {
