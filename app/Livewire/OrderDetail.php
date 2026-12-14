@@ -9,8 +9,10 @@ use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Services\CartService;
 use App\Services\ImageOptimizerService;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
 
@@ -18,17 +20,39 @@ class OrderDetail extends Component
 {
       use WithFileUploads;
 
+      #[Url(except: '')]
+      public string $token = '';
+
       public Order $order;
       public $paymentProof = null;
       public bool $showCancelConfirmModal = false;
+      public bool $hasAccess = false;
 
       public function mount(Order $order): void
       {
             $this->order = $order->load('items.product');
+            $this->evaluateAccess();
+      }
+
+      private function evaluateAccess(): void
+      {
+            $allowedCodes = session('allowed_order_codes', []);
+            $this->hasAccess = $this->order->isAccessibleBy(Auth::user(), $this->token, $allowedCodes);
+
+            if ($this->hasAccess && ! in_array($this->order->order_code, $allowedCodes, true)) {
+                  $allowedCodes[] = $this->order->order_code;
+                  session(['allowed_order_codes' => array_slice($allowedCodes, -30)]);
+            }
+
+            if (! $this->hasAccess) {
+                  abort(403, 'Akses nota ditolak. Gunakan tautan resmi nota Anda atau masuk ke akun pelanggan.');
+            }
       }
 
       public function uploadProof(ImageOptimizerService $imageOptimizer): void
       {
+            $this->evaluateAccess();
+
             $this->validate([
                   'paymentProof' => ['required', 'image', 'max:3072'],
             ], [
@@ -65,6 +89,7 @@ class OrderDetail extends Component
 
       public function cancelByCustomer(): void
       {
+            $this->evaluateAccess();
             $this->showCancelConfirmModal = false;
 
             $result = DB::transaction(function () {
@@ -112,6 +137,8 @@ class OrderDetail extends Component
 
       public function reorder(CartService $cartService): void
       {
+            $this->evaluateAccess();
+
             $res = $cartService->reorderFromOrder($this->order);
 
             if (! $res['success']) {
@@ -175,7 +202,6 @@ class OrderDetail extends Component
                         && $this->order->order_status === 'pending'
                         && $this->order->payment_status === 'unpaid');
 
-            // Daftar ulasan yang sudah dibuat untuk nota ini
             $reviewedByProduct = $this->order->order_status === 'completed'
                   ? Review::where('order_id', $this->order->id)->get()->keyBy('product_id')
                   : collect();

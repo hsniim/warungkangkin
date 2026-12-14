@@ -14,7 +14,7 @@ class SalesReport extends Component
 {
       use WithPagination;
 
-      public string $period = 'today'; // today, 7days, 30days, all
+      public string $period = 'today';
       public string $search = '';
       public string $paymentFilter = 'all';
       public ?string $previewProofUrl = null;
@@ -38,14 +38,13 @@ class SalesReport extends Component
       {
             $orders = $this->baseCompletedOrdersQuery()
                   ->with('items')
-                  ->latest('updated_at')
+                  ->orderByRaw('COALESCE(completed_at, updated_at) DESC')
                   ->get();
 
             $filename = 'laporan-bukti-penjualan-' . $this->period . '-' . now('Asia/Jakarta')->format('Ymd-His') . '.csv';
 
             return response()->streamDownload(function () use ($orders) {
                   $handle = fopen('php://output', 'w');
-                  // Tambahkan BOM UTF-8 agar Excel langsung terbaca rapi
                   fprintf($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
                   fputcsv($handle, [
@@ -68,17 +67,19 @@ class SalesReport extends Component
                               return "{$item->qty}x {$item->product_name_snapshot} ({$item->unit_name_snapshot} @ Rp " . number_format($item->unit_price, 0, ',', '.') . ')';
                         })->implode(' | ');
 
+                        $completedTime = $order->completed_at ?? $order->updated_at;
+
                         fputcsv($handle, [
-                              $order->order_code,
+                              $this->sanitizeCsvCell($order->order_code),
                               $order->created_at->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
-                              $order->updated_at->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
-                              $order->customer_name,
-                              $order->customer_phone,
-                              $order->pickup_time_slot,
+                              $completedTime->timezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+                              $this->sanitizeCsvCell($order->customer_name),
+                              $this->sanitizeCsvCell($order->customer_phone),
+                              $this->sanitizeCsvCell($order->pickup_time_slot),
                               strtoupper($order->payment_method),
                               strtoupper($order->payment_status),
-                              $itemsText,
-                              $order->notes ?? '-',
+                              $this->sanitizeCsvCell($itemsText),
+                              $this->sanitizeCsvCell($order->notes ?? '-'),
                               (int) $order->total_amount,
                               $order->payment_proof_path ? url('/storage/' . ltrim($order->payment_proof_path, '/')) : 'Tunai / Tanpa Lampiran',
                         ]);
@@ -90,14 +91,24 @@ class SalesReport extends Component
             ]);
       }
 
+      private function sanitizeCsvCell(mixed $value): string
+      {
+            $str = (string) $value;
+            if ($str !== '' && preg_match('/^[=+\-@\t\r]/', $str)) {
+                  return "'" . $str;
+            }
+
+            return $str;
+      }
+
       private function baseCompletedOrdersQuery()
       {
             $now = now('Asia/Jakarta');
 
             return Order::where('order_status', 'completed')
-                  ->when($this->period === 'today', fn($q) => $q->whereDate('updated_at', $now->toDateString()))
-                  ->when($this->period === '7days', fn($q) => $q->where('updated_at', '>=', $now->copy()->subDays(6)->startOfDay()))
-                  ->when($this->period === '30days', fn($q) => $q->where('updated_at', '>=', $now->copy()->subDays(29)->startOfDay()))
+                  ->when($this->period === 'today', fn($q) => $q->whereDate(DB::raw('COALESCE(completed_at, updated_at)'), $now->toDateString()))
+                  ->when($this->period === '7days', fn($q) => $q->where(DB::raw('COALESCE(completed_at, updated_at)'), '>=', $now->copy()->subDays(6)->startOfDay()))
+                  ->when($this->period === '30days', fn($q) => $q->where(DB::raw('COALESCE(completed_at, updated_at)'), '>=', $now->copy()->subDays(29)->startOfDay()))
                   ->when($this->paymentFilter !== 'all', fn($q) => $q->where('payment_method', $this->paymentFilter))
                   ->when(trim($this->search) !== '', function ($q) {
                         $term = '%' . trim($this->search) . '%';
@@ -135,10 +146,9 @@ class SalesReport extends Component
                   ->limit(10)
                   ->get();
 
-            // Log Transaksi Detail Lengkap (Paginated)
             $detailedTransactions = (clone $baseQuery)
                   ->with('items')
-                  ->latest('updated_at')
+                  ->orderByRaw('COALESCE(completed_at, updated_at) DESC')
                   ->paginate(15);
 
             return view('livewire.admin.sales-report', [

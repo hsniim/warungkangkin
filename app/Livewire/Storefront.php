@@ -37,8 +37,6 @@ class Storefront extends Component
             )->map(fn(array $cat) => (object) $cat);
 
             $products = Product::with(['category', 'units'])
-                  ->withAvg('reviews', 'rating')
-                  ->withCount('reviews')
                   ->where('is_active', true)
                   ->when($this->category !== '', function ($query) {
                         $query->whereHas('category', fn($q) => $q->where('slug', $this->category));

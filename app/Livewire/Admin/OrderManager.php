@@ -16,9 +16,8 @@ class OrderManager extends Component
     public string $search = '';
     public ?string $previewProofUrl = null;
 
-    // State Modal Konfirmasi Tengah Layar untuk Semua Aksi Vital Admin
     public bool $showConfirmModal = false;
-    public string $confirmAction = ''; // toggle_store, verify_payment, ready_for_pickup, completed, cancel_order
+    public string $confirmAction = '';
     public ?int $confirmOrderId = null;
     public string $confirmTitle = '';
     public string $confirmMessage = '';
@@ -29,7 +28,7 @@ class OrderManager extends Component
     public function askToggleManualClosed(): void
     {
         $setting = StoreSetting::current();
-        $willClose = ! $setting->is_manually_closed;
+        $willClose = (bool) $setting->is_open;
 
         $this->confirmAction = 'toggle_store';
         $this->confirmOrderId = null;
@@ -106,8 +105,9 @@ class OrderManager extends Component
 
         if ($action === 'toggle_store') {
             $setting = StoreSetting::current();
-            $setting->update(['is_manually_closed' => ! $setting->is_manually_closed]);
-            $this->dispatch('toast', message: $setting->is_manually_closed ? 'Warung diatur Tutup Sementara.' : 'Warung dibuka kembali.', type: 'success');
+            $newOpenState = ! (bool) $setting->is_open;
+            $setting->update(['is_open' => $newOpenState]);
+            $this->dispatch('toast', message: ! $newOpenState ? 'Warung diatur Tutup Sementara.' : 'Warung dibuka kembali.', type: 'success');
             return;
         }
 
@@ -158,8 +158,11 @@ class OrderManager extends Component
 
             $updates = ['order_status' => $nextStatus];
 
-            if ($nextStatus === 'completed' && $order->payment_method === 'cod') {
-                $updates['payment_status'] = 'paid';
+            if ($nextStatus === 'completed') {
+                $updates['completed_at'] = now();
+                if ($order->payment_method === 'cod') {
+                    $updates['payment_status'] = 'paid';
+                }
             }
 
             $order->update($updates);
