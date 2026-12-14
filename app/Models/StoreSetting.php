@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 
 class StoreSetting extends Model
 {
@@ -13,10 +12,10 @@ class StoreSetting extends Model
             'open_time',
             'close_time',
             'prep_minutes',
-            'max_cod_amount',
             'whatsapp_number',
             'address',
             'maps_url',
+            'max_cod_amount',
       ];
 
       protected function casts(): array
@@ -27,33 +26,25 @@ class StoreSetting extends Model
             ];
       }
 
-      public static function current(): self
+      public function getIsManuallyClosedAttribute(): bool
       {
-            $data = Cache::remember('store_settings_data', 3600, function () {
-                  $setting = self::firstOrCreate([], [
-                        'store_name' => 'Warung Kangkin',
-                        'is_open' => true,
-                        'open_time' => '05:00',
-                        'close_time' => '21:00',
-                        'prep_minutes' => 30,
-                        'max_cod_amount' => 300000,
-                        'whatsapp_number' => '6281234567890',
-                        'address' => 'Lokasi Warung Kangkin (Silakan atur alamat lengkap di Panel Admin)',
-                        'maps_url' => 'https://maps.google.com',
-                  ]);
-
-                  return $setting->toArray();
-            });
-
-            $instance = new self();
-            $instance->forceFill($data);
-            $instance->exists = true;
-
-            return $instance;
+            return ! (bool) $this->is_open;
       }
 
-      public static function clearCache(): void
+      public function setIsManuallyClosedAttribute(mixed $value): void
       {
-            Cache::forget('store_settings_data');
+            $this->attributes['is_open'] = ! (bool) $value;
+      }
+
+      public static function current(): self
+      {
+            return static::firstOrCreate([], [
+                  'store_name' => 'Warung Kangkin',
+                  'is_open' => true,
+                  'open_time' => '05:00',
+                  'close_time' => '21:00',
+                  'prep_minutes' => 30,
+                  'whatsapp_number' => '6281234567890',
+            ]);
       }
 }

@@ -32,6 +32,11 @@ class Product extends Model
         ];
     }
 
+    public function getReviewsAvgRatingAttribute(): float
+    {
+        return (float) ($this->attributes['rating_avg'] ?? 0);
+    }
+
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
