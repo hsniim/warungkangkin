@@ -1,7 +1,13 @@
 <?php
 
+use App\Services\OrderService;
 use Illuminate\Support\Facades\Schedule;
 
-Schedule::command('orders:cancel-expired')->everyFiveMinutes();
-Schedule::command('db:backup')->dailyAt('02:00');
-Schedule::command('app:prune-old-data')->monthlyOn(1, '03:00');
+Schedule::call(function (OrderService $orderService) {
+      $orderService->cancelExpiredOrdersIfNeeded();
+})->name('cancel-expired-orders')->everyFiveMinutes()->withoutOverlapping();
+
+Schedule::command('warung:backup --keep=14')
+      ->dailyAt('02:30')
+      ->timezone('Asia/Jakarta')
+      ->withoutOverlapping();

@@ -2,6 +2,7 @@
 
 namespace App\Livewire;
 
+use App\Jobs\ModerateReviewJob;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Review;
@@ -192,14 +193,24 @@ class ProductDetail extends Component
             $storedPhotoPath = $newlyUploadedPath;
         }
 
-        $moderation = $moderationService->evaluate($this->reviewComment, $storedPhotoPath);
+        $useAsyncQueue = $storedPhotoPath !== null && config('queue.default') !== 'sync';
 
-        if ($moderation['action'] === 'reject') {
-            if ($newlyUploadedPath) {
-                Storage::disk('public')->delete($newlyUploadedPath);
+        if ($useAsyncQueue) {
+            $status = 'flagged';
+            $moderationNote = 'Menunggu pemeriksaan otomatis foto ulasan di antrean.';
+        } else {
+            $moderation = $moderationService->evaluate($this->reviewComment, $storedPhotoPath);
+
+            if ($moderation['action'] === 'reject') {
+                if ($newlyUploadedPath) {
+                    Storage::disk('public')->delete($newlyUploadedPath);
+                }
+                $this->dispatch('toast', message: $moderation['message'] ?? 'Ulasan tidak memenuhi ketentuan.', type: 'error');
+                return;
             }
-            $this->dispatch('toast', message: $moderation['message'] ?? 'Ulasan tidak memenuhi ketentuan.', type: 'error');
-            return;
+
+            $status = $moderation['action'] === 'flag' ? 'flagged' : 'approved';
+            $moderationNote = $moderation['note'] ?? null;
         }
 
         if ($existingReview && $this->removeExistingReviewPhoto && $existingReview->image_path && $existingReview->image_path !== $storedPhotoPath) {
@@ -208,10 +219,9 @@ class ProductDetail extends Component
             Storage::disk('public')->delete($existingReview->image_path);
         }
 
-        $status = $moderation['action'] === 'flag' ? 'flagged' : 'approved';
         $reviewerName = Auth::check() ? Auth::user()->name : $order->customer_name;
 
-        Review::updateOrCreate(
+        $savedReview = Review::updateOrCreate(
             [
                 'product_id' => $this->product->id,
                 'order_id' => $order->id,
@@ -223,10 +233,14 @@ class ProductDetail extends Component
                 'comment' => trim($this->reviewComment) !== '' ? trim($this->reviewComment) : null,
                 'image_path' => $storedPhotoPath,
                 'moderation_status' => $status,
-                'moderation_note' => $moderation['note'],
+                'moderation_note' => $moderationNote,
                 'is_verified_purchase' => true,
             ]
         );
+
+        if ($useAsyncQueue) {
+            ModerateReviewJob::dispatch($savedReview->id);
+        }
 
         $this->product->recalculateRating();
         $this->product->refresh();
@@ -235,7 +249,9 @@ class ProductDetail extends Component
         $this->removeExistingReviewPhoto = false;
         $this->resolveEligibleOrder();
 
-        if ($status === 'flagged') {
+        if ($useAsyncQueue) {
+            $this->dispatch('toast', message: 'Terima kasih! Ulasan dan foto Anda sedang diverifikasi otomatis sebelum tayang.', type: 'success');
+        } elseif ($status === 'flagged') {
             $this->dispatch('toast', message: 'Terima kasih! Ulasan Anda sedang diperiksa singkat oleh admin sebelum tayang.', type: 'success');
         } else {
             $this->dispatch('toast', message: "Terima kasih! Ulasan bintang {$this->reviewRating} Anda berhasil diterbitkan.", type: 'success');

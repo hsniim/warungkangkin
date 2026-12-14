@@ -2,9 +2,9 @@
 
 namespace App\Livewire;
 
+use App\Actions\CancelOrderAction;
 use App\Models\Order;
 use App\Models\PaymentAccount;
-use App\Models\Product;
 use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Services\CartService;
@@ -87,52 +87,19 @@ class OrderDetail extends Component
             });
       }
 
-      public function cancelByCustomer(): void
+      public function cancelByCustomer(?CancelOrderAction $cancelOrder = null): void
       {
             $this->evaluateAccess();
             $this->showCancelConfirmModal = false;
 
-            $result = DB::transaction(function () {
-                  $freshOrder = Order::with('items')->lockForUpdate()->findOrFail($this->order->id);
+            $cancelOrder ??= app(CancelOrderAction::class);
+            $result = $cancelOrder->execute($this->order->id, 'customer');
 
-                  $canCancelCod = $freshOrder->payment_method === 'cod' && $freshOrder->order_status === 'confirmed';
-                  $canCancelOnline = in_array($freshOrder->payment_method, ['qris', 'transfer'], true)
-                        && $freshOrder->order_status === 'pending'
-                        && $freshOrder->payment_status === 'unpaid';
+            if ($result['ok'] && isset($result['order'])) {
+                  $this->order = $result['order'];
+            }
 
-                  if (! $canCancelCod && ! $canCancelOnline) {
-                        return [
-                              'ok' => false,
-                              'msg' => 'Pesanan sudah diproses atau sedang diverifikasi pembayarannya, tidak dapat dibatalkan langsung.',
-                        ];
-                  }
-
-                  foreach ($freshOrder->items as $item) {
-                        if ($item->product_id) {
-                              $restoreQty = $item->conversion_qty_snapshot * $item->qty;
-                              $product = Product::lockForUpdate()->find($item->product_id);
-                              if ($product) {
-                                    $product->increment('stock_qty', $restoreQty);
-                                    if ($product->sold_count >= $item->qty) {
-                                          $product->decrement('sold_count', $item->qty);
-                                    }
-                                    $product->refresh();
-                                    $product->recordStockLog('cancel_restore', $restoreQty, $freshOrder->order_code, 'Dibatalkan oleh pembeli');
-                              }
-                        }
-                  }
-
-                  $freshOrder->update([
-                        'order_status' => 'cancelled',
-                        'payment_status' => 'cancelled',
-                  ]);
-
-                  $this->order = $freshOrder->fresh('items.product');
-
-                  return ['ok' => true, 'msg' => 'Pesanan berhasil dibatalkan dan stok dikembalikan.'];
-            });
-
-            $this->dispatch('toast', message: $result['msg'], type: $result['ok'] ? 'success' : 'error');
+            $this->dispatch('toast', message: $result['message'], type: $result['ok'] ? 'success' : 'error');
       }
 
       public function reorder(CartService $cartService): void
