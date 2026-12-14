@@ -1,8 +1,10 @@
 <?php
 
+use App\Livewire\Admin\CustomerManager;
 use App\Livewire\Admin\OrderManager;
 use App\Livewire\Admin\PaymentSettings;
 use App\Livewire\Admin\ProductManager;
+use App\Livewire\Admin\ReviewManager;
 use App\Livewire\Admin\SalesReport;
 use App\Livewire\Admin\StoreSettings;
 use App\Livewire\Auth\CustomerLogin;
@@ -17,8 +19,6 @@ use App\Livewire\Storefront;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
-use App\Livewire\Admin\CustomerManager;
-use App\Livewire\Admin\ReviewManager;
 
 // Halaman Pelanggan
 Route::get('/', Storefront::class)->name('home');
@@ -47,13 +47,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
       Route::get('/', fn() => redirect()->route('admin.orders'));
       Route::get('/pesanan', OrderManager::class)->name('orders');
       Route::get('/produk', ProductManager::class)->name('products');
-      Route::get('/laporan', SalesReport::class)->name('reports');
-      Route::get('/pembayaran', PaymentSettings::class)->name('payments');
-      Route::get('/pengaturan', StoreSettings::class)->name('settings');
-      Route::get('/pesanan', OrderManager::class)->name('orders');
-      Route::get('/produk', ProductManager::class)->name('products');
       Route::get('/pelanggan', CustomerManager::class)->name('customers');
       Route::get('/ulasan', ReviewManager::class)->name('reviews');
       Route::get('/laporan', SalesReport::class)->name('reports');
+      Route::get('/pembayaran', PaymentSettings::class)->name('payments');
       Route::get('/pengaturan-pembayaran', PaymentSettings::class)->name('payment-settings');
+      Route::get('/pengaturan', StoreSettings::class)->name('settings');
 });
