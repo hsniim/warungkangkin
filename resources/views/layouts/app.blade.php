@@ -21,6 +21,7 @@
     <title>{{ $title ?? $storeSetting->store_name . ' — Sembako & Kebutuhan Harian' }}</title>
     <link rel="manifest" href="/manifest.json">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body
@@ -93,6 +94,7 @@
     @endpersist
 
     <x-shop.confirm />
+    <x-shop.photo-viewer />
 
 </body>
 </html>

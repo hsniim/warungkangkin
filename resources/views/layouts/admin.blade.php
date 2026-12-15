@@ -24,7 +24,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#ffffff">
     <title>{{ $title ?? ($menu[$active][0] ?? 'Panel') . ' — Admin ' . $storeSetting->store_name }}</title>
+    <link rel="manifest" href="/manifest.json">
     <link rel="icon" href="/icon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png">
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body data-theme="kangkin" data-admin class="min-h-dvh bg-base-200 text-base-content antialiased" x-data="{ more: false }" x-on:keydown.escape.window="more = false">
@@ -116,10 +118,17 @@
     </nav>
 
     {{-- Menu lainnya (ponsel) --}}
-    <div x-cloak x-show="more" class="sheet lg:!hidden" role="dialog" aria-modal="true" aria-label="Menu lainnya">
+    <div x-cloak x-show="more" class="sheet lg:!hidden" role="dialog" aria-modal="true" aria-label="Menu lainnya" x-trap.noscroll="more">
         <div class="sheet-backdrop" x-on:click="more = false"></div>
         <div class="sheet-panel">
             <div class="sheet-handle"></div>
+            <div class="sheet-head">
+                <h2 class="sheet-title min-w-0 flex-1">Menu lainnya</h2>
+                <button type="button" x-on:click="more = false" class="shop-iconbtn" aria-label="Tutup">
+                    <x-shop.icon name="x" />
+                </button>
+            </div>
+            <div class="min-h-0 overflow-y-auto">
             <div class="grid grid-cols-4 gap-y-4 px-3 py-5">
                 @foreach (array_diff_key($menu, $primary) as $route => [$label, $icon])
                     <a href="{{ route($route) }}" wire:navigate class="flex flex-col items-center gap-1.5 text-center text-[11px] font-semibold leading-tight">
@@ -133,9 +142,11 @@
                     </a>
                 @endforeach
             </div>
-            <form method="POST" action="{{ route('logout') }}" class="border-t border-base-300 px-5 py-3">
+            <x-shop.install-app class="px-4 pb-4" />
+            </div>
+            <form method="POST" action="{{ route('logout') }}" class="sheet-foot">
                 @csrf
-                <button type="submit" class="shop-btn w-full text-error">
+                <button type="submit" class="shop-btn text-error">
                     <x-shop.icon name="logout" /> Keluar
                 </button>
             </form>
@@ -147,6 +158,7 @@
     @endpersist
 
     <x-shop.confirm />
+    <x-shop.photo-viewer />
 
 </body>
 </html>

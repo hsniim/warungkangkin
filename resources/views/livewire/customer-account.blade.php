@@ -71,6 +71,8 @@
             <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-outline w-full">Perbarui password</button>
         </form>
 
+        <x-shop.install-app class="px-4 pt-3" />
+
         <form method="POST" action="{{ route('logout') }}" class="px-4 py-4">
             @csrf
             <button type="submit" class="shop-btn w-full border border-base-300 bg-base-100 text-error">Keluar dari akun</button>

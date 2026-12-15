@@ -9,6 +9,7 @@ use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Services\CartService;
 use App\Services\ImageOptimizerService;
+use App\Services\OrderService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -52,6 +53,16 @@ class OrderDetail extends Component
       public function uploadProof(ImageOptimizerService $imageOptimizer): void
       {
             $this->evaluateAccess();
+
+            // Batas waktu bayar ditegakkan di sini juga, tidak menunggu penjadwal
+            app(OrderService::class)->cancelExpiredOrders($this->order->id);
+            $this->order->refresh();
+
+            if ($this->order->order_status === 'cancelled') {
+                  $this->paymentProof = null;
+                  $this->dispatch('toast', message: 'Waktu pembayaran habis, pesanan dibatalkan otomatis.', type: 'error');
+                  return;
+            }
 
             $this->validate([
                   'paymentProof' => ['required', 'image', 'max:3072'],
@@ -120,6 +131,7 @@ class OrderDetail extends Component
 
       public function render()
       {
+            app(OrderService::class)->cancelExpiredOrders($this->order->id);
             $this->order->refresh()->load('items.product');
 
             $setting = StoreSetting::current();

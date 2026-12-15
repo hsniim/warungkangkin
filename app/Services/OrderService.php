@@ -185,12 +185,13 @@ class OrderService
       /**
        * Membatalkan pesanan non-tunai yang lewat 30 menit dan mengembalikan stok + log mutasi.
        */
-      public function cancelExpiredOrders(): int
+      public function cancelExpiredOrders(?int $onlyOrderId = null): int
       {
             $expiredIds = Order::where('order_status', 'pending')
                   ->where('payment_status', 'unpaid')
                   ->whereNotNull('expires_at')
                   ->where('expires_at', '<', now())
+                  ->when($onlyOrderId, fn($q) => $q->where('id', $onlyOrderId))
                   ->pluck('id');
 
             $count = 0;

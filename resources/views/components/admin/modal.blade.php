@@ -4,12 +4,12 @@
 <div class="sheet" role="dialog" aria-modal="true" aria-label="{{ $title }}" x-data x-trap.noscroll="true" data-modal>
     <div class="sheet-backdrop" @if ($backdrop) wire:click="{{ $close }}" @endif></div>
 
-    <div class="sheet-panel {{ $wide ? '!max-w-xl !max-h-[94dvh] lg:!max-w-3xl lg:!rounded-2xl' : 'lg:!rounded-2xl' }}">
+    <div class="sheet-panel {{ $wide ? '!max-w-xl !max-h-[94dvh] lg:!max-w-3xl' : '' }}">
         <div class="sheet-handle"></div>
 
-        <div class="flex shrink-0 items-center gap-3 border-b border-base-300 py-2 pl-5 pr-3">
+        <div class="sheet-head">
             <div class="min-w-0 flex-1">
-                <h2 class="truncate text-base font-extrabold">{{ $title }}</h2>
+                <h2 class="sheet-title">{{ $title }}</h2>
                 @if ($subtitle)
                     <p class="truncate text-xs text-base-content/55">{{ $subtitle }}</p>
                 @endif
@@ -25,12 +25,12 @@
             @endif
         </div>
 
-        <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">
+        <div class="sheet-body">
             {{ $slot }}
         </div>
 
         @isset($footer)
-            <div class="flex shrink-0 gap-2.5 border-t border-base-300 px-5 py-3">
+            <div class="sheet-foot">
                 {{ $footer }}
             </div>
         @endisset

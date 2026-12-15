@@ -74,17 +74,51 @@
                     <p class="mt-2 rounded-xl bg-warning/15 px-3 py-2 text-xs font-medium text-warning-content">{{ $slotInfo['status_banner'] }}</p>
                 @endif
 
-                <div class="mt-3 grid grid-cols-2 gap-2">
-                    @foreach ($slotInfo['slots'] as $slot)
-                        <label
-                            wire:key="slot-{{ $slot }}"
-                            class="flex min-h-11 cursor-pointer items-center justify-center rounded-xl border border-base-300 px-2 py-2 text-center text-[13px] font-semibold transition has-checked:border-accent has-checked:bg-accent/10 has-checked:text-primary has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-accent {{ str_starts_with($slot, 'Secepatnya') ? 'col-span-2' : '' }}"
-                        >
-                            <input type="radio" wire:model="pickup_time_slot" value="{{ $slot }}" class="sr-only">
-                            {{ $slot }}
-                        </label>
-                    @endforeach
-                </div>
+                @php
+                    // Semua rentang 2 jam sesuai jam operasional ditampilkan.
+                    // Yang boleh dipilih tetap ditentukan PickupSlotService lewat $slotInfo['slots'].
+                    $ranges = [];
+                    $cursor = \Carbon\Carbon::createFromFormat('H:i', substr($storeSetting->open_time, 0, 5));
+                    $closing = \Carbon\Carbon::createFromFormat('H:i', substr($storeSetting->close_time, 0, 5));
+                    while ($cursor->lt($closing)) {
+                        $end = $cursor->copy()->addHours(2)->min($closing);
+                        $ranges[] = $cursor->format('H:i') . ' - ' . $end->format('H:i');
+                        $cursor->addHours(2);
+                    }
+
+                    $asap = collect($slotInfo['slots'])->first(fn ($s) => str_starts_with($s, 'Secepatnya'));
+                    $hasTomorrow = collect($slotInfo['slots'])->contains(fn ($s) => str_starts_with($s, 'Besok'));
+                    $days = $hasTomorrow ? ['Hari ini', 'Besok'] : ['Hari ini'];
+                    $slotClass = 'flex min-h-12 flex-col items-center justify-center rounded-xl border px-2 py-1.5 text-center text-[13px] font-semibold tabular-nums transition';
+                    $slotOn = 'cursor-pointer border-base-300 has-checked:border-accent has-checked:bg-accent/10 has-checked:text-primary has-checked:ring-1 has-checked:ring-accent has-focus-visible:outline-2 has-focus-visible:outline-accent';
+                @endphp
+
+                @if ($asap)
+                    <label wire:key="slot-asap" class="{{ $slotClass }} {{ $slotOn }} mt-3">
+                        <input type="radio" wire:model="pickup_time_slot" value="{{ $asap }}" class="sr-only">
+                        {{ $asap }}
+                    </label>
+                @endif
+
+                @foreach ($days as $day)
+                    <p class="mb-1.5 mt-3 text-xs font-bold text-base-content/55">{{ $day }}</p>
+                    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        @foreach ($ranges as $range)
+                            @php
+                                $value = "{$day}, {$range}";
+                                $open = in_array($value, $slotInfo['slots'], true);
+                            @endphp
+                            <label wire:key="slot-{{ $value }}" class="{{ $slotClass }} {{ $open ? $slotOn : 'cursor-not-allowed border-dashed border-base-300 bg-base-200/60 text-base-content/35' }}">
+                                <input type="radio" wire:model="pickup_time_slot" value="{{ $value }}" class="sr-only" @disabled(! $open)>
+                                {{ $range }}
+                                @unless ($open)
+                                    <span class="text-[10px] font-medium leading-none">{{ $slotInfo['is_temporarily_closed'] ? 'Tutup' : 'Sudah lewat' }}</span>
+                                @endunless
+                            </label>
+                        @endforeach
+                    </div>
+                @endforeach
+                @error('pickup_time_slot') <p class="shop-error" data-error>{{ $message }}</p> @enderror
             </fieldset>
 
             {{-- Metode pembayaran --}}
@@ -161,14 +195,18 @@
 
     {{-- Konfirmasi sebelum membuat pesanan --}}
     @if ($showConfirmModal)
-        <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet" role="dialog" aria-modal="true" x-data x-trap.noscroll="true" data-modal>
             <div class="sheet-backdrop" wire:click="$set('showConfirmModal', false)"></div>
             <div class="sheet-panel">
                 <div class="sheet-handle"></div>
-                <div class="overflow-y-auto p-5">
-                    <h3 class="text-base font-extrabold">Sudah benar semua?</h3>
-
-                    <dl class="mt-3 divide-y divide-base-300 text-[13px]">
+                <div class="sheet-head">
+                    <h3 class="sheet-title min-w-0 flex-1">Sudah benar semua?</h3>
+                    <button type="button" wire:click="$set('showConfirmModal', false)" class="shop-iconbtn" aria-label="Tutup">
+                        <x-shop.icon name="x" />
+                    </button>
+                </div>
+                <div class="sheet-body !py-2">
+                    <dl class="divide-y divide-base-300 text-[13px]">
                         @foreach ([
                             'Pemesan' => $customer_name,
                             'WhatsApp' => $customer_phone,
@@ -187,13 +225,13 @@
                         </div>
                     </dl>
 
-                    <div class="mt-3 grid grid-cols-2 gap-2.5">
-                        <button type="button" wire:click="$set('showConfirmModal', false)" class="shop-btn shop-btn-quiet">Periksa lagi</button>
-                        <button type="button" wire:click="placeOrder" wire:loading.attr="disabled" wire:target="placeOrder" class="shop-btn shop-btn-primary">
-                            <span wire:loading wire:target="placeOrder" class="loading loading-spinner loading-xs"></span>
-                            Ya, pesan
-                        </button>
-                    </div>
+                </div>
+                <div class="sheet-foot">
+                    <button type="button" wire:click="$set('showConfirmModal', false)" class="shop-btn shop-btn-quiet">Periksa lagi</button>
+                    <button type="button" wire:click="placeOrder" wire:loading.attr="disabled" wire:target="placeOrder" class="shop-btn shop-btn-primary">
+                        <span wire:loading wire:target="placeOrder" class="loading loading-spinner loading-xs"></span>
+                        Ya, pesan
+                    </button>
                 </div>
             </div>
         </div>

@@ -30,7 +30,7 @@
     @endif
 
     @if ($trx->payment_proof_path)
-        <button type="button" wire:click="$set('previewProofUrl', '/storage/{{ ltrim($trx->payment_proof_path, '/') }}')" class="shop-btn shop-btn-quiet w-full">
+        <button type="button" data-zoom="/storage/{{ ltrim($trx->payment_proof_path, '/') }}" data-zoom-title="Bukti bayar {{ $trx->order_code }}" class="shop-btn shop-btn-quiet w-full">
             <x-shop.icon name="image" /> Lihat bukti bayar
         </button>
     @endif

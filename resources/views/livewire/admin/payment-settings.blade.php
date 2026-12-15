@@ -15,6 +15,7 @@
                 compressing: false,
                 async handleQrisFile(event) {
                     const rawFile = event.target.files[0];
+                    event.target.value = '';
                     if (!rawFile) return;
                     this.compressing = true;
                     const compressed = await window.warungCompressImage(rawFile, 1200, 0.85);
@@ -27,20 +28,34 @@
             }"
             class="space-y-4"
         >
-            <label class="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-base-content/20 p-4 text-center has-focus-visible:border-accent">
-                @if ($qrisImage)
-                    <img src="{{ $qrisImage->temporaryUrl() }}" alt="Pratinjau QRIS baru" class="max-h-56 bg-white object-contain">
-                    <span class="text-xs font-semibold text-info">Belum disimpan. Ketuk untuk ganti.</span>
-                @elseif ($qrisAccount?->qr_image_path)
-                    <img src="/storage/{{ ltrim($qrisAccount->qr_image_path, '/') }}" alt="QRIS saat ini" class="max-h-56 bg-white object-contain">
-                    <span class="text-xs font-semibold text-primary">Ketuk untuk ganti gambar</span>
-                @else
+            @if ($qrisImage || $qrisAccount?->qr_image_path)
+                <div wire:key="qris-preview-{{ $qrisImage ? 'new' : 'saved' }}" class="flex flex-col items-center gap-2.5 rounded-2xl border-2 border-dashed border-base-content/20 p-4 text-center">
+                    <div class="relative">
+                        <button type="button" data-zoom data-zoom-title="{{ $qrisImage ? 'QRIS baru (belum disimpan)' : 'QRIS saat ini' }}" class="block cursor-zoom-in" aria-label="Perbesar QRIS">
+                            <img src="{{ $qrisImage ? $qrisImage->temporaryUrl() : '/storage/' . ltrim($qrisAccount->qr_image_path, '/') }}" alt="QRIS" class="max-h-56 bg-white object-contain">
+                        </button>
+                        @if ($qrisImage)
+                            <button type="button" wire:click="$set('qrisImage', null)" class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-neutral-content" aria-label="Batalkan gambar baru">
+                                <x-shop.icon name="x" class="size-3.5" />
+                            </button>
+                        @endif
+                    </div>
+                    @if ($qrisImage)
+                        <span class="text-xs font-semibold text-info">Belum disimpan</span>
+                    @endif
+                    <label class="shop-btn shop-btn-quiet shop-btn-sm has-focus-visible:outline-2 has-focus-visible:outline-accent">
+                        <x-shop.icon name="camera" class="size-4" /> Ganti gambar
+                        <input type="file" x-on:change="handleQrisFile($event)" accept="image/*" class="sr-only">
+                    </label>
+                </div>
+            @else
+                <label wire:key="qris-picker" class="flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-base-content/20 p-4 text-center has-focus-visible:border-accent">
                     <x-shop.icon name="qr" class="size-10 text-primary" />
                     <span class="text-[13px] font-bold">Pilih gambar QRIS</span>
                     <span class="text-xs text-base-content/55">QRIS baru tampil ke pembeli setelah disimpan</span>
-                @endif
-                <input type="file" x-on:change="handleQrisFile($event)" accept="image/*" class="sr-only">
-            </label>
+                    <input type="file" x-on:change="handleQrisFile($event)" accept="image/*" class="sr-only">
+                </label>
+            @endif
             <p x-cloak x-show="compressing" class="text-xs text-info">Mengoptimalkan gambar...</p>
             @error('qrisImage') <p class="shop-error" data-error>{{ $message }}</p> @enderror
 

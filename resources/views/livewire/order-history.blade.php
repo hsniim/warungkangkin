@@ -49,6 +49,7 @@
                 $reviewedCount = (int) ($reviewedCountsByOrder[$order->id] ?? 0);
                 $needsReview = $order->order_status === 'completed' && $uniqueProductCount > $reviewedCount;
                 [$label, $tone, $group] = $statusMap[$order->order_status] ?? [$order->order_status, 'bg-base-200', 'aktif'];
+                if ($order->order_status === 'pending' && $order->payment_status === 'waiting_verification') { [$label, $tone] = ['Menunggu konfirmasi', 'bg-info/12 text-info']; }
                 $first = $order->items->first();
                 $rest = $order->items->count() - 1;
             @endphp
@@ -99,5 +100,7 @@
                 </div>
             </div>
         @endforelse
+
+        <x-shop.install-app />
     </div>
 </div>

@@ -16,7 +16,7 @@
     <span wire:key="watch-{{ $activeCount }}" x-init="warungWatchOrders({{ $activeCount }})" class="hidden"></span>
 
     {{-- Ringkasan hari ini --}}
-    <div class="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+    <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div class="shop-card">
             <p class="text-xs text-base-content/55">Pesanan aktif</p>
             <p class="mt-1 text-2xl font-extrabold">{{ $activeCount }}</p>
@@ -75,8 +75,8 @@
         @forelse ($orders as $order)
             @php
                 $waCust = preg_replace('/^0/', '62', preg_replace('/\D+/', '', $order->customer_phone));
-                $waReadyMsg = urlencode("Halo Kak *{$order->customer_name}*, pesanan Anda di *{$storeSetting->store_name}* dengan kode nota *{$order->order_code}* sudah *SIAP DIAMBIL* di warung. Terima kasih!");
                 [$statusLabel, $statusTone] = $statusMap[$order->order_status] ?? [$order->order_status, 'bg-base-200'];
+                if ($order->order_status === 'pending' && $order->payment_status === 'waiting_verification') { [$statusLabel, $statusTone] = ['Cek bukti bayar', 'bg-info/12 text-info']; }
                 $stageKey = match ($order->order_status) {
                     'pending' => 'bayar',
                     'confirmed', 'packing' => 'kemas',
@@ -84,9 +84,6 @@
                     default => 'lain',
                 };
                 $closed = in_array($order->order_status, ['completed', 'cancelled'], true);
-                $canVerify = ! $closed && $order->payment_status !== 'paid' && in_array($order->payment_method, ['qris', 'transfer'], true);
-                $canReady = in_array($order->order_status, ['confirmed', 'packing'], true);
-                $canComplete = $order->order_status === 'ready_for_pickup';
             @endphp
 
             <article
@@ -133,36 +130,13 @@
                     <p class="mt-2 break-words rounded-xl bg-warning/15 px-3 py-2 text-[13px] font-medium text-warning-content">Catatan: {{ $order->notes }}</p>
                 @endif
 
-                @if (! $closed)
-                    <div class="mt-3 space-y-2">
-                        @if ($order->payment_proof_path)
-                            <button type="button" wire:click="$set('previewProofUrl', '/storage/{{ ltrim($order->payment_proof_path, '/') }}')" class="shop-btn shop-btn-quiet w-full">
-                                <x-shop.icon name="image" /> Lihat bukti bayar
-                            </button>
-                        @endif
-
-                        @if ($canComplete)
-                            <a href="https://wa.me/{{ $waCust }}?text={{ $waReadyMsg }}" target="_blank" rel="noopener" class="shop-btn shop-btn-outline w-full">
-                                <x-shop.icon name="chat" /> Kabari pembeli lewat WA
-                            </a>
-                        @endif
-
-                        <div class="flex items-center gap-2">
-                            <button type="button" wire:click="askCancelOrder({{ $order->id }})" class="shop-btn shrink-0 !px-3 text-error">Batalkan</button>
-
-                            {{-- Satu langkah berikutnya, paling menonjol --}}
-                            @if ($canVerify)
-                                <button type="button" wire:click="askVerifyPayment({{ $order->id }})" class="shop-btn flex-1 !px-3 {{ $canReady || $canComplete ? 'shop-btn-outline' : 'shop-btn-primary' }}">Tandai lunas</button>
-                            @endif
-                            @if ($canReady)
-                                <button type="button" wire:click="askUpdateOrderStatus({{ $order->id }}, 'ready_for_pickup')" class="shop-btn shop-btn-primary flex-1 !px-3">Siap diambil</button>
-                            @endif
-                            @if ($canComplete)
-                                <button type="button" wire:click="askUpdateOrderStatus({{ $order->id }}, 'completed')" class="shop-btn shop-btn-primary flex-1 !px-3">Sudah diambil</button>
-                            @endif
-                        </div>
-                    </div>
+                @if (! $closed && $order->payment_proof_path)
+                    <button type="button" data-zoom="/storage/{{ ltrim($order->payment_proof_path, '/') }}" data-zoom-title="Bukti bayar {{ $order->order_code }}" class="shop-btn shop-btn-quiet mt-3 w-full">
+                        <x-shop.icon name="image" /> Lihat bukti bayar
+                    </button>
                 @endif
+
+                <x-admin.order-actions :order="$order" :store-name="$storeSetting->store_name" class="mt-2" />
             </article>
         @empty
             <x-admin.empty icon="receipt" title="Belum ada pesanan di sini" text="Pesanan baru muncul otomatis setiap 15 detik." />
@@ -190,8 +164,8 @@
                         @foreach ($orders as $order)
                             @php
                                 $waCust = preg_replace('/^0/', '62', preg_replace('/\D+/', '', $order->customer_phone));
-                                $waReadyMsg = urlencode("Halo Kak *{$order->customer_name}*, pesanan Anda di *{$storeSetting->store_name}* dengan kode nota *{$order->order_code}* sudah *SIAP DIAMBIL* di warung. Terima kasih!");
                                 [$statusLabel, $statusTone] = $statusMap[$order->order_status] ?? [$order->order_status, 'bg-base-200'];
+                if ($order->order_status === 'pending' && $order->payment_status === 'waiting_verification') { [$statusLabel, $statusTone] = ['Cek bukti bayar', 'bg-info/12 text-info']; }
                                 $stageKey = match ($order->order_status) {
                                     'pending' => 'bayar',
                                     'confirmed', 'packing' => 'kemas',
@@ -199,9 +173,6 @@
                                     default => 'lain',
                                 };
                                 $closed = in_array($order->order_status, ['completed', 'cancelled'], true);
-                                $canVerify = ! $closed && $order->payment_status !== 'paid' && in_array($order->payment_method, ['qris', 'transfer'], true);
-                                $canReady = in_array($order->order_status, ['confirmed', 'packing'], true);
-                                $canComplete = $order->order_status === 'ready_for_pickup';
                             @endphp
                             <tr wire:key="row-{{ $order->id }}" @if ($isActiveTab) x-show="stage === 'semua' || stage === '{{ $stageKey }}'" @endif>
                                 <td class="whitespace-nowrap">
@@ -233,25 +204,11 @@
                                         {{ ['paid' => 'lunas', 'waiting_verification' => 'cek bukti', 'unpaid' => 'belum bayar', 'cancelled' => 'batal'][$order->payment_status] ?? $order->payment_status }}
                                     </p>
                                     @if ($order->payment_proof_path)
-                                        <button type="button" wire:click="$set('previewProofUrl', '/storage/{{ ltrim($order->payment_proof_path, '/') }}')" class="mt-1 cursor-pointer text-xs font-bold text-info hover:underline">Lihat bukti</button>
+                                        <button type="button" data-zoom="/storage/{{ ltrim($order->payment_proof_path, '/') }}" data-zoom-title="Bukti bayar {{ $order->order_code }}" class="mt-1 cursor-pointer text-xs font-bold text-info hover:underline">Lihat bukti</button>
                                     @endif
                                 </td>
                                 <td>
-                                    @if (! $closed)
-                                        <div class="ml-auto flex w-36 flex-col gap-1.5">
-                                            @if ($canVerify)
-                                                <button type="button" wire:click="askVerifyPayment({{ $order->id }})" class="shop-btn shop-btn-sm {{ $canReady || $canComplete ? 'shop-btn-outline' : 'shop-btn-primary' }}">Tandai lunas</button>
-                                            @endif
-                                            @if ($canReady)
-                                                <button type="button" wire:click="askUpdateOrderStatus({{ $order->id }}, 'ready_for_pickup')" class="shop-btn shop-btn-sm shop-btn-primary">Siap diambil</button>
-                                            @endif
-                                            @if ($canComplete)
-                                                <button type="button" wire:click="askUpdateOrderStatus({{ $order->id }}, 'completed')" class="shop-btn shop-btn-sm shop-btn-primary">Sudah diambil</button>
-                                                <a href="https://wa.me/{{ $waCust }}?text={{ $waReadyMsg }}" target="_blank" rel="noopener" class="shop-btn shop-btn-sm shop-btn-outline">Kabari via WA</a>
-                                            @endif
-                                            <button type="button" wire:click="askCancelOrder({{ $order->id }})" class="shop-btn shop-btn-sm text-error hover:bg-error/8">Batalkan</button>
-                                        </div>
-                                    @endif
+                                    <x-admin.order-actions :order="$order" :store-name="$storeSetting->store_name" table />
                                 </td>
                             </tr>
                         @endforeach
@@ -260,12 +217,6 @@
             </div>
         @endif
     </div>
-
-    @if ($previewProofUrl)
-        <x-admin.modal title="Bukti pembayaran" close="$set('previewProofUrl', null)">
-            <img src="{{ $previewProofUrl }}" alt="Bukti bayar" class="mx-auto max-h-[65dvh] w-full object-contain">
-        </x-admin.modal>
-    @endif
 
     @if ($showConfirmModal)
         <x-admin.modal :title="$confirmTitle" close="$set('showConfirmModal', false)">
