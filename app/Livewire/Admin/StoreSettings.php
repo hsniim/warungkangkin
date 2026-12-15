@@ -77,7 +77,6 @@ class StoreSettings extends Component
                 ...$validated,
                 'maps_url' => ! empty($validated['maps_url']) ? trim($validated['maps_url']) : null,
             ]);
-            StoreSetting::clearCache();
         }
 
         $this->dispatch('toast', message: 'Pengaturan Warung Kangkin berhasil disimpan.', type: 'success');

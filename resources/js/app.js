@@ -189,3 +189,94 @@ document.addEventListener('livewire:init', () => {
         });
     });
 });
+
+// 9. Mode pasang di HP: daftarkan service worker dan simpan tawaran pemasangan dari peramban
+if ('serviceWorker' in navigator && window.isSecureContext) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
+let installPrompt = null;
+const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const syncInstall = () => {
+    const store = window.Alpine?.store('install');
+    if (store) store.ready = !isStandalone && (installPrompt !== null || isIos);
+};
+
+window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    syncInstall();
+});
+window.addEventListener('appinstalled', () => {
+    installPrompt = null;
+    syncInstall();
+});
+
+document.addEventListener('alpine:init', () => {
+    Alpine.store('install', {
+        ready: !isStandalone && (installPrompt !== null || isIos),
+        async run() {
+            if (!installPrompt) {
+                Alpine.store('dialog').ask({
+                    title: 'Pasang di iPhone',
+                    text: 'Buka menu Bagikan di Safari, lalu pilih "Tambah ke Layar Utama".',
+                    ok: 'Mengerti',
+                    cancel: 'Tutup',
+                });
+                return;
+            }
+            installPrompt.prompt();
+            await installPrompt.userChoice;
+            installPrompt = null;
+            syncInstall();
+        },
+    });
+});
+
+// 10. Pesanan siap diambil: dialog, bunyi, getar, dan notifikasi sistem bila sudah diizinkan
+window.warungOrderReady = function (code) {
+    const key = 'wk-ready-' + code;
+    try {
+        if (localStorage.getItem(key)) return;
+        localStorage.setItem(key, '1');
+    } catch (e) {
+        // Penyimpanan diblokir: pemberitahuan tetap ditampilkan
+    }
+
+    const title = 'Pesanan siap diambil';
+    const text = `Tunjukkan kode ${code} di warung.`;
+
+    setTimeout(() => Alpine.store('dialog').ask({ title, text, ok: 'Oke', cancel: 'Tutup', action: () => window.scrollTo({ top: 0, behavior: 'smooth' }) }), 50);
+    warungBeep();
+    navigator.vibrate?.([200, 100, 200]);
+
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+        navigator.serviceWorker?.ready.then((reg) =>
+            reg.showNotification(title, { body: text, icon: '/icon-192.png', tag: key, data: { url: location.href } }),
+        );
+    }
+};
+
+// 11. Pembesar foto: semua elemen ber-atribut data-zoom membukanya
+document.addEventListener('alpine:init', () => {
+    Alpine.store('photo', {
+        src: null,
+        title: 'Foto',
+        open(src, title) {
+            this.title = title || 'Foto';
+            this.src = src;
+        },
+        close() {
+            this.src = null;
+        },
+    });
+});
+document.addEventListener('click', (event) => {
+    const trigger = event.target.closest('[data-zoom]');
+    if (!trigger) return;
+    event.preventDefault();
+    const src = trigger.dataset.zoom || trigger.querySelector('img')?.src;
+    if (src) Alpine.store('photo').open(src, trigger.dataset.zoomTitle);
+});
+document.addEventListener('livewire:navigating', () => window.Alpine?.store('photo')?.close());

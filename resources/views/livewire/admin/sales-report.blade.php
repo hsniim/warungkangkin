@@ -183,10 +183,4 @@
             {{ $detailedTransactions->links('components.admin.pagination') }}
         </section>
     </div>
-
-    @if ($previewProofUrl)
-        <x-admin.modal title="Arsip bukti bayar" close="$set('previewProofUrl', null)">
-            <img src="{{ $previewProofUrl }}" alt="Bukti bayar" class="mx-auto max-h-[65dvh] w-full object-contain">
-        </x-admin.modal>
-    @endif
 </div>

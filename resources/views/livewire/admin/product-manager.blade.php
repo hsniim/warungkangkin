@@ -37,7 +37,7 @@
                 <div class="flex items-start gap-3">
                     <div class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-base-200">
                         @if ($product->image_path)
-                            <img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}">
+                            <button type="button" data-zoom data-zoom-title="{{ $product->name }}" class="size-full cursor-zoom-in" aria-label="Perbesar foto {{ $product->name }}"><img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}"></button>
                         @else
                             <span class="text-3xl">{{ $product->category->icon ?? '📦' }}</span>
                         @endif
@@ -68,17 +68,7 @@
                     @endforeach
                 </ul>
 
-                <div class="mt-3 flex items-center gap-2">
-                    <button type="button" wire:click="openRestock({{ $product->id }})" class="shop-btn shop-btn-primary shop-btn-sm flex-1">
-                        <x-shop.icon name="plus" class="size-4" /> Restok
-                    </button>
-                    <button type="button" wire:click="openEditModal({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">
-                        <x-shop.icon name="edit" class="size-4" /> Ubah
-                    </button>
-                    <button type="button" wire:click="openStockHistory({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm !px-2.5" aria-label="Riwayat stok {{ $product->name }}">
-                        <x-shop.icon name="history" class="size-4" />
-                    </button>
-                </div>
+                <x-admin.product-actions :product="$product" class="mt-3" />
                 <button type="button" wire:click="toggleActive({{ $product->id }})" class="mt-1 w-full cursor-pointer py-2 text-xs font-semibold text-base-content/55">
                     {{ $product->is_active ? 'Sembunyikan dari katalog' : 'Tampilkan di katalog' }}
                 </button>
@@ -112,7 +102,7 @@
                                     <div class="flex items-center gap-3">
                                         <div class="grid size-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-base-200">
                                             @if ($product->image_path)
-                                                <img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}">
+                                                <button type="button" data-zoom data-zoom-title="{{ $product->name }}" class="size-full cursor-zoom-in" aria-label="Perbesar foto {{ $product->name }}"><img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}"></button>
                                             @else
                                                 <span class="text-2xl">{{ $product->category->icon ?? '📦' }}</span>
                                             @endif
@@ -147,13 +137,7 @@
                                     </label>
                                 </td>
                                 <td>
-                                    <div class="flex justify-end gap-1.5">
-                                        <button type="button" wire:click="openRestock({{ $product->id }})" class="shop-btn shop-btn-primary shop-btn-sm">Restok</button>
-                                        <button type="button" wire:click="openEditModal({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm">Ubah</button>
-                                        <button type="button" wire:click="openStockHistory({{ $product->id }})" class="shop-btn shop-btn-quiet shop-btn-sm !px-2" aria-label="Riwayat stok {{ $product->name }}" title="Riwayat stok">
-                                            <x-shop.icon name="history" class="size-4" />
-                                        </button>
-                                    </div>
+                                    <x-admin.product-actions :product="$product" table />
                                 </td>
                             </tr>
                         @endforeach
@@ -293,6 +277,7 @@
                                 compressing: false,
                                 async handleProductPhoto(event) {
                                     const rawFile = event.target.files[0];
+                                    event.target.value = '';
                                     if (!rawFile) return;
                                     this.compressing = true;
                                     const compressed = await window.warungCompressImage(rawFile, 1024, 0.8);
@@ -306,17 +291,14 @@
                         >
                             <label class="shop-label">Foto Produk (Otomatis dikompres)</label>
                             <div class="flex items-center gap-3">
-                                @if ($photo)
-                                    <img src="{{ $photo->temporaryUrl() }}" alt="Preview" class="w-12 h-12 rounded-xl object-cover border border-base-300 shrink-0">
-                                @elseif ($existingImagePath && ! $removeExistingPhoto)
-                                    <div class="relative shrink-0">
-                                        <img src="{{ asset('storage/' . $existingImagePath) }}" alt="Foto Saat Ini" class="w-12 h-12 rounded-xl object-cover border border-base-300">
-                                        <button
-                                            type="button"
-                                            wire:click="markRemoveExistingPhoto"
-                                            title="Hapus foto produk"
-                                            class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-xs text-neutral-content"
-                                        >✕</button>
+                                @if ($photo || ($existingImagePath && ! $removeExistingPhoto))
+                                    <div class="relative shrink-0" wire:key="product-photo-{{ $photo ? 'new' : 'saved' }}">
+                                        <button type="button" data-zoom data-zoom-title="Foto produk" class="block cursor-zoom-in" aria-label="Perbesar foto produk">
+                                            <img src="{{ $photo ? $photo->temporaryUrl() : asset('storage/' . $existingImagePath) }}" alt="Foto produk" class="size-16 rounded-xl border border-base-300 object-cover">
+                                        </button>
+                                        <button type="button" wire:click="{{ $photo ? '$set(\'photo\', null)' : 'markRemoveExistingPhoto' }}" class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-neutral-content" aria-label="Hapus foto produk">
+                                            <x-shop.icon name="x" class="size-3.5" />
+                                        </button>
                                     </div>
                                 @endif
                                 <label class="shop-btn shop-btn-quiet flex-1 has-focus-visible:outline-2 has-focus-visible:outline-accent">

@@ -27,9 +27,9 @@
 
         <div class="sheet-panel">
             <div class="sheet-handle"></div>
-            <div class="flex items-center justify-between gap-3 border-b border-base-300 py-2 pl-5 pr-3">
-                <h2 class="text-base font-extrabold">Keranjang @if ($cart['total_items'] > 0)<span class="font-medium text-base-content/55">({{ $cart['total_items'] }})</span>@endif</h2>
-                <button type="button" x-on:click="$store.cart.open = false" class="grid size-11 cursor-pointer place-items-center rounded-full active:bg-base-200" aria-label="Tutup keranjang">
+            <div class="sheet-head justify-between">
+                <h2 class="sheet-title">Keranjang @if ($cart['total_items'] > 0)<span class="font-medium text-base-content/55">({{ $cart['total_items'] }})</span>@endif</h2>
+                <button type="button" x-on:click="$store.cart.open = false" class="shop-iconbtn" aria-label="Tutup keranjang">
                     <x-shop.icon name="x" />
                 </button>
             </div>

@@ -44,14 +44,7 @@
                     </div>
                 </dl>
 
-                <div class="mt-3 flex gap-2">
-                    <button type="button" wire:click="openEditModal({{ $cust->id }})" class="shop-btn shop-btn-quiet shop-btn-sm flex-1">
-                        <x-shop.icon name="edit" class="size-4" /> Ubah / reset sandi
-                    </button>
-                    <button type="button" wire:click="confirmDeleteCustomer({{ $cust->id }})" class="shop-btn shop-btn-sm text-error">
-                        <x-shop.icon name="trash" class="size-4" /> Hapus
-                    </button>
-                </div>
+                <x-admin.customer-actions :customer="$cust" class="mt-3" />
             </article>
         @empty
             <x-admin.empty icon="users" title="Belum ada pelanggan yang cocok" text="Akun yang didaftarkan pembeli akan muncul di sini." />
@@ -96,10 +89,7 @@
                                 <td class="!align-middle text-right tabular-nums">{{ $cust->completed_orders_count }} kali</td>
                                 <td class="!align-middle text-right font-bold tabular-nums">Rp{{ number_format((float) ($cust->completed_total_spent ?? 0), 0, ',', '.') }}</td>
                                 <td class="!align-middle">
-                                    <div class="flex justify-end gap-1.5">
-                                        <button type="button" wire:click="openEditModal({{ $cust->id }})" class="shop-btn shop-btn-quiet shop-btn-sm">Ubah</button>
-                                        <button type="button" wire:click="confirmDeleteCustomer({{ $cust->id }})" class="shop-btn shop-btn-sm text-error hover:bg-error/8">Hapus</button>
-                                    </div>
+                                    <x-admin.customer-actions :customer="$cust" table />
                                 </td>
                             </tr>
                         @endforeach

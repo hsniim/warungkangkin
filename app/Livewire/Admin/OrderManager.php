@@ -182,6 +182,8 @@ class OrderManager extends Component
 
     public function render()
     {
+        app(\App\Services\OrderService::class)->cancelExpiredOrdersIfNeeded();
+
         $setting = StoreSetting::current();
 
         $orders = Order::with('items')

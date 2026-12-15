@@ -176,13 +176,79 @@
     }
 
     .sheet-panel {
-        @apply relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-3xl bg-base-100 sm:rounded-3xl;
+        @apply relative flex max-h-[88dvh] w-full max-w-md flex-col rounded-t-3xl bg-base-100 sm:rounded-2xl;
         padding-bottom: env(safe-area-inset-bottom);
         animation: sheet-up 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
     }
 
     .sheet-handle {
         @apply mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-base-300 sm:hidden;
+    }
+
+    /* Satu pola untuk semua modal: judul + tombol tutup, isi yang bisa digulir, lalu tombol aksi */
+    .sheet-head {
+        @apply flex shrink-0 items-center gap-3 border-b border-base-300 py-2 pl-5 pr-3;
+    }
+
+    .sheet-title {
+        @apply text-base font-extrabold leading-snug;
+        overflow-wrap: anywhere;
+    }
+
+    .sheet-body {
+        @apply min-h-0 flex-1 overflow-y-auto overscroll-contain p-5;
+    }
+
+    .sheet-foot {
+        @apply flex shrink-0 gap-2.5 border-t border-base-300 px-5 py-3;
+    }
+
+    .sheet-foot > .shop-btn {
+        flex: 1 1 0%;
+    }
+}
+
+/* Notifikasi */
+@layer components {
+    /* Notifikasi: di ponsel menimpa bilah judul (bukan tombol isi halaman), di desktop di kanan bawah */
+    .toast-wrap {
+        @apply pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-2.5 lg:inset-x-auto lg:right-6 lg:px-0;
+        top: max(0.5rem, env(safe-area-inset-top));
+    }
+
+    @media (min-width: 64rem) {
+        .toast-wrap {
+            top: auto;
+            bottom: 1.5rem;
+        }
+    }
+
+    .toast-card {
+        @apply pointer-events-auto relative flex w-full max-w-sm items-center gap-3 overflow-hidden rounded-2xl border border-base-300 bg-base-100 py-2.5 pl-3 pr-2 lg:w-96;
+        box-shadow: 0 10px 28px -10px rgb(0 0 0 / 0.28);
+    }
+
+    .toast-icon {
+        @apply grid size-9 shrink-0 place-items-center rounded-full bg-primary text-white;
+    }
+
+    .toast-card-error .toast-icon {
+        @apply bg-error;
+    }
+
+    .toast-timer {
+        @apply absolute inset-x-0 bottom-0 h-[3px] origin-left bg-accent;
+        animation: toast-timer linear forwards;
+    }
+
+    .toast-card-error .toast-timer {
+        @apply bg-error;
+    }
+}
+
+@keyframes toast-timer {
+    to {
+        transform: scaleX(0);
     }
 }
 

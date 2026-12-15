@@ -35,7 +35,7 @@
                 @endif
 
                 @if ($rev->image_path)
-                    <button type="button" wire:click="$set('lightboxUrl', '/storage/{{ ltrim($rev->image_path, '/') }}')" class="cursor-pointer">
+                    <button type="button" data-zoom data-zoom-title="Foto dari {{ $rev->reviewer_name }}" aria-label="Perbesar foto ulasan" class="cursor-zoom-in">
                         <img src="/storage/{{ ltrim($rev->image_path, '/') }}" alt="Foto ulasan" loading="lazy" class="size-24 rounded-xl object-cover">
                     </button>
                 @endif
@@ -44,18 +44,7 @@
                     <p class="rounded-xl bg-warning/15 px-3 py-2 text-xs text-warning-content">Catatan moderasi: {{ $rev->moderation_note }}</p>
                 @endif
 
-                <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
-                    <button type="button" wire:click="askAction({{ $rev->id }}, 'delete')" class="shop-btn shop-btn-sm !px-2 text-error">
-                        <x-shop.icon name="trash" class="size-4" /> Hapus
-                    </button>
-                    <span class="min-w-0 flex-1"></span>
-                    @if ($rev->moderation_status !== 'hidden')
-                        <button type="button" wire:click="askAction({{ $rev->id }}, 'hide')" class="shop-btn shop-btn-quiet shop-btn-sm">Sembunyikan</button>
-                    @endif
-                    @if ($rev->moderation_status !== 'approved')
-                        <button type="button" wire:click="askAction({{ $rev->id }}, 'approve')" class="shop-btn shop-btn-primary shop-btn-sm">Tayangkan</button>
-                    @endif
-                </div>
+                <x-admin.review-actions :review="$rev" class="pt-1" />
             </article>
         @empty
             <x-admin.empty icon="star" title="Belum ada ulasan di sini" />
@@ -93,7 +82,7 @@
                                 <td class="min-w-56">
                                     <p class="[overflow-wrap:anywhere]">{{ $rev->comment }}</p>
                                     @if ($rev->image_path)
-                                        <button type="button" wire:click="$set('lightboxUrl', '/storage/{{ ltrim($rev->image_path, '/') }}')" class="mt-1.5 cursor-pointer">
+                                        <button type="button" data-zoom data-zoom-title="Foto dari {{ $rev->reviewer_name }}" aria-label="Perbesar foto ulasan" class="mt-1.5 cursor-pointer">
                                             <img src="/storage/{{ ltrim($rev->image_path, '/') }}" alt="Foto ulasan" loading="lazy" class="size-14 rounded-lg object-cover">
                                         </button>
                                     @endif
@@ -107,15 +96,7 @@
                                     </span>
                                 </td>
                                 <td>
-                                    <div class="ml-auto flex w-32 flex-col gap-1.5">
-                                        @if ($rev->moderation_status !== 'approved')
-                                            <button type="button" wire:click="askAction({{ $rev->id }}, 'approve')" class="shop-btn shop-btn-primary shop-btn-sm">Tayangkan</button>
-                                        @endif
-                                        @if ($rev->moderation_status !== 'hidden')
-                                            <button type="button" wire:click="askAction({{ $rev->id }}, 'hide')" class="shop-btn shop-btn-quiet shop-btn-sm">Sembunyikan</button>
-                                        @endif
-                                        <button type="button" wire:click="askAction({{ $rev->id }}, 'delete')" class="shop-btn shop-btn-sm text-error hover:bg-error/8">Hapus</button>
-                                    </div>
+                                    <x-admin.review-actions :review="$rev" table />
                                 </td>
                             </tr>
                         @endforeach
@@ -136,12 +117,6 @@
                     {{ $targetAction === 'delete' ? 'Ya, hapus' : ($targetAction === 'hide' ? 'Ya, sembunyikan' : 'Ya, tayangkan') }}
                 </button>
             </x-slot:footer>
-        </x-admin.modal>
-    @endif
-
-    @if ($lightboxUrl)
-        <x-admin.modal title="Foto ulasan" close="$set('lightboxUrl', null)">
-            <img src="{{ $lightboxUrl }}" alt="Foto ulasan" class="mx-auto max-h-[65dvh] w-full object-contain">
         </x-admin.modal>
     @endif
 </div>

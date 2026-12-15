@@ -8,7 +8,12 @@
         <section class="overflow-hidden bg-base-100 sm:rounded-2xl">
             <div class="relative grid aspect-square max-h-[46dvh] w-full place-items-center bg-base-200">
                 @if ($product->image_path)
-                    <img src="/storage/{{ ltrim($product->image_path, '/') }}" alt="{{ $product->name }}" class="absolute inset-0 size-full object-contain">
+                    <button type="button" data-zoom data-zoom-title="{{ $product->name }}" class="absolute inset-0 cursor-zoom-in" aria-label="Perbesar foto {{ $product->name }}">
+                        <img src="/storage/{{ ltrim($product->image_path, '/') }}" alt="{{ $product->name }}" class="size-full object-contain">
+                        <span class="absolute bottom-3 right-3 grid size-10 place-items-center rounded-full bg-base-100 shadow-md">
+                            <x-shop.icon name="eye" />
+                        </span>
+                    </button>
                 @else
                     <span class="select-none text-8xl">{{ $product->category->icon ?? '📦' }}</span>
                 @endif
@@ -143,7 +148,7 @@
                                 <p class="text-[13px] leading-relaxed">{{ $rev->comment }}</p>
                             @endif
                             @if ($rev->image_path)
-                                <button type="button" wire:click="openLightbox('{{ $rev->image_path }}')" class="cursor-pointer">
+                                <button type="button" data-zoom data-zoom-title="Foto dari {{ $rev->reviewer_name }}" class="cursor-zoom-in" aria-label="Perbesar foto ulasan">
                                     <img src="/storage/{{ ltrim($rev->image_path, '/') }}" alt="Foto ulasan {{ $rev->reviewer_name }}" loading="lazy" class="size-20 rounded-xl object-cover">
                                 </button>
                             @endif
@@ -179,6 +184,7 @@
                                 compressing: false,
                                 async handleReviewPhoto(event) {
                                     const rawFile = event.target.files[0];
+                                    event.target.value = '';
                                     if (!rawFile) return;
                                     this.compressing = true;
                                     const compressed = await window.warungCompressImage(rawFile, 1024, 0.75);
@@ -192,10 +198,19 @@
                         >
                             <div class="flex items-center gap-2.5">
                                 @if ($reviewPhoto)
-                                    <img src="{{ $reviewPhoto->temporaryUrl() }}" alt="Pratinjau foto ulasan" class="size-16 rounded-xl object-cover">
+                                    <div class="relative" wire:key="review-photo-new">
+                                        <button type="button" data-zoom data-zoom-title="Foto ulasan Anda" class="block cursor-zoom-in" aria-label="Perbesar foto">
+                                            <img src="{{ $reviewPhoto->temporaryUrl() }}" alt="Pratinjau foto ulasan" class="size-16 rounded-xl object-cover">
+                                        </button>
+                                        <button type="button" wire:click="$set('reviewPhoto', null)" class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-neutral-content" aria-label="Hapus foto ulasan">
+                                            <x-shop.icon name="x" class="size-3.5" />
+                                        </button>
+                                    </div>
                                 @elseif ($existingReviewPhotoPath && ! $removeExistingReviewPhoto)
-                                    <div class="relative">
-                                        <img src="/storage/{{ ltrim($existingReviewPhotoPath, '/') }}" alt="Foto ulasan" class="size-16 rounded-xl object-cover">
+                                    <div class="relative" wire:key="review-photo-saved">
+                                        <button type="button" data-zoom data-zoom-title="Foto ulasan Anda" class="block cursor-zoom-in" aria-label="Perbesar foto">
+                                            <img src="/storage/{{ ltrim($existingReviewPhotoPath, '/') }}" alt="Foto ulasan" class="size-16 rounded-xl object-cover">
+                                        </button>
                                         <button type="button" wire:click="$set('removeExistingReviewPhoto', true)" class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-neutral-content" aria-label="Hapus foto ulasan">
                                             <x-shop.icon name="x" class="size-3.5" />
                                         </button>
@@ -264,12 +279,17 @@
 
     {{-- Konfirmasi sebelum mengirim ulasan --}}
     @if ($showReviewConfirmModal)
-        <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet" role="dialog" aria-modal="true" x-data x-trap.noscroll="true" data-modal>
             <div class="sheet-backdrop" wire:click="$set('showReviewConfirmModal', false)"></div>
             <div class="sheet-panel">
                 <div class="sheet-handle"></div>
-                <div class="space-y-3 p-5">
-                    <h3 class="text-base font-extrabold">Kirim ulasan ini?</h3>
+                <div class="sheet-head">
+                    <h3 class="sheet-title min-w-0 flex-1">Kirim ulasan ini?</h3>
+                    <button type="button" wire:click="$set('showReviewConfirmModal', false)" class="shop-iconbtn" aria-label="Tutup">
+                        <x-shop.icon name="x" />
+                    </button>
+                </div>
+                <div class="sheet-body">
                     <div class="space-y-1.5 rounded-xl bg-base-200 p-3 text-[13px]">
                         <p class="text-base text-warning">{{ str_repeat('★', $reviewRating) }}<span class="text-base-300">{{ str_repeat('★', 5 - $reviewRating) }}</span></p>
                         @if (trim($reviewComment) !== '')
@@ -279,10 +299,10 @@
                             <p class="text-xs font-semibold text-primary">Dilengkapi foto</p>
                         @endif
                     </div>
-                    <div class="grid grid-cols-2 gap-2.5 pt-1">
-                        <button type="button" wire:click="$set('showReviewConfirmModal', false)" class="shop-btn shop-btn-quiet">Periksa lagi</button>
-                        <button type="button" wire:click="submitReview" wire:loading.attr="disabled" class="shop-btn shop-btn-primary">Kirim ulasan</button>
-                    </div>
+                </div>
+                <div class="sheet-foot">
+                    <button type="button" wire:click="$set('showReviewConfirmModal', false)" class="shop-btn shop-btn-quiet">Periksa lagi</button>
+                    <button type="button" wire:click="submitReview" wire:loading.attr="disabled" class="shop-btn shop-btn-primary">Kirim ulasan</button>
                 </div>
             </div>
         </div>
@@ -290,18 +310,18 @@
 
     {{-- Semua ulasan --}}
     @if ($showAllReviewsModal)
-        <div class="sheet" role="dialog" aria-modal="true">
+        <div class="sheet" role="dialog" aria-modal="true" x-data x-trap.noscroll="true" data-modal>
             <div class="sheet-backdrop" wire:click="$set('showAllReviewsModal', false)"></div>
             <div class="sheet-panel !max-w-lg">
                 <div class="sheet-handle"></div>
-                <div class="flex items-center justify-between gap-3 border-b border-base-300 py-2 pl-5 pr-3">
-                    <h3 class="text-base font-extrabold">Semua ulasan</h3>
-                    <button type="button" wire:click="$set('showAllReviewsModal', false)" class="grid size-11 cursor-pointer place-items-center rounded-full" aria-label="Tutup">
+                <div class="sheet-head">
+                    <h3 class="sheet-title min-w-0 flex-1">Semua ulasan</h3>
+                    <button type="button" wire:click="$set('showAllReviewsModal', false)" class="shop-iconbtn" aria-label="Tutup">
                         <x-shop.icon name="x" />
                     </button>
                 </div>
 
-                <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
+                <div class="sheet-body">
                     <div class="flex items-center gap-5">
                         <div class="text-center">
                             <p class="text-4xl font-extrabold">{{ number_format((float) $product->rating_avg, 1, ',', '.') }}</p>
@@ -340,7 +360,7 @@
                                     <p class="text-[13px] leading-relaxed">{{ $rev->comment }}</p>
                                 @endif
                                 @if ($rev->image_path)
-                                    <button type="button" wire:click="openLightbox('{{ $rev->image_path }}')" class="cursor-pointer">
+                                    <button type="button" data-zoom data-zoom-title="Foto dari {{ $rev->reviewer_name }}" class="cursor-zoom-in" aria-label="Perbesar foto ulasan">
                                         <img src="/storage/{{ ltrim($rev->image_path, '/') }}" alt="Foto ulasan" loading="lazy" class="size-24 rounded-xl object-cover">
                                     </button>
                                 @endif
@@ -351,16 +371,6 @@
                     </div>
                 </div>
             </div>
-        </div>
-    @endif
-
-    {{-- Pembesar foto ulasan --}}
-    @if ($lightboxImageUrl)
-        <div wire:click="$set('lightboxImageUrl', null)" class="fixed inset-0 z-[55] flex cursor-pointer items-center justify-center bg-black/90 p-4">
-            <button type="button" class="absolute right-3 top-3 grid size-11 place-items-center rounded-full bg-white/15 text-white" aria-label="Tutup foto">
-                <x-shop.icon name="x" />
-            </button>
-            <img src="{{ $lightboxImageUrl }}" alt="Foto ulasan" class="max-h-[85dvh] w-full max-w-lg object-contain">
         </div>
     @endif
 </div>
