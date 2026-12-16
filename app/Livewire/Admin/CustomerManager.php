@@ -2,9 +2,12 @@
 
 namespace App\Livewire\Admin;
 
+use App\Models\AdminAuditLog;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\OrderService;
+use App\Support\PhoneNormalizer;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -100,31 +103,96 @@ class CustomerManager extends Component
 
             if ($this->editingCustomerId) {
                   $customer = User::where('role', 'customer')->findOrFail($this->editingCustomerId);
+                  $oldValues = [
+                        'name' => $customer->name,
+                        'phone' => $customer->phone,
+                        'email' => $customer->email,
+                  ];
+
                   $payload = [
                         'name' => trim($this->name),
                         'phone' => $normalizedPhone,
                         'email' => $finalEmail,
                   ];
 
+                  // Reset status verifikasi jika nomor HP diganti ke nomor baru
+                  if ($customer->phone !== $normalizedPhone) {
+                        $payload['phone_verified_at'] = null;
+                  }
+
                   if (trim($this->password) !== '') {
                         $payload['password'] = Hash::make($this->password);
                   }
 
                   $customer->update($payload);
+
+                  AdminAuditLog::record(
+                        'customer.updated',
+                        $customer,
+                        $oldValues,
+                        [
+                              'name' => $payload['name'],
+                              'phone' => $payload['phone'],
+                              'email' => $payload['email'],
+                        ]
+                  );
+
                   $msg = 'Data akun pelanggan berhasil diperbarui.';
             } else {
-                  User::create([
+                  $customer = User::create([
                         'name' => trim($this->name),
                         'phone' => $normalizedPhone,
                         'email' => $finalEmail,
                         'password' => Hash::make($this->password),
                         'role' => 'customer',
                   ]);
+
+                  AdminAuditLog::record(
+                        'customer.created',
+                        $customer,
+                        [],
+                        [
+                              'name' => $customer->name,
+                              'phone' => $customer->phone,
+                        ]
+                  );
+
                   $msg = 'Akun pelanggan baru berhasil dibuat.';
             }
 
             $this->showFormModal = false;
             $this->dispatch('toast', message: $msg, type: 'success');
+      }
+
+      public function verifyCustomerPhone(int $userId): void
+      {
+            $customer = User::where('role', 'customer')->findOrFail($userId);
+
+            if ($customer->phone_verified_at !== null) {
+                  $this->dispatch('toast', message: 'Nomor pelanggan ini sudah terverifikasi sebelumnya.', type: 'info');
+                  return;
+            }
+
+            $verifiedAt = now();
+            $customer->update([
+                  'phone_verified_at' => $verifiedAt,
+            ]);
+
+            if ($customer->phone) {
+                  $localPhone = PhoneNormalizer::toLocal($customer->phone);
+                  if ($localPhone !== '') {
+                        Cache::put("wa_verified_phone:{$localPhone}", true, now()->addHours(24));
+                  }
+            }
+
+            AdminAuditLog::record(
+                  'customer.phone_verified_manual',
+                  $customer,
+                  ['phone_verified_at' => null],
+                  ['phone_verified_at' => $verifiedAt->toIso8601String()]
+            );
+
+            $this->dispatch('toast', message: "Nomor {$customer->phone} berhasil diverifikasi secara manual.", type: 'success');
       }
 
       public function confirmDeleteCustomer(int $customerId): void
@@ -142,6 +210,16 @@ class CustomerManager extends Component
 
             DB::transaction(function () {
                   $customer = User::where('role', 'customer')->findOrFail($this->deletingCustomerId);
+
+                  AdminAuditLog::record(
+                        'customer.deleted',
+                        $customer,
+                        [
+                              'name' => $customer->name,
+                              'phone' => $customer->phone,
+                        ],
+                        []
+                  );
 
                   // Lepaskan relasi user_id agar riwayat nota & laporan keuangan tetap utuh
                   Order::where('user_id', $customer->id)->update(['user_id' => null]);

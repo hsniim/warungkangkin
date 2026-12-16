@@ -2,6 +2,7 @@
     $storeSetting = \App\Models\StoreSetting::current();
     $flaggedReviewsCount = \App\Models\Review::where('moderation_status', 'flagged')->count();
     $page = request()->route()?->getName();
+    $waHealth = app(\App\Services\WhatsAppGatewayService::class)->getHealthSummary();
 
     $menu = [
         'admin.orders' => ['Pesanan', 'receipt'],
@@ -92,6 +93,19 @@
         </header>
 
         <main class="mx-auto max-w-5xl px-3 pb-28 pt-3 sm:px-4 lg:max-w-[90rem] lg:px-8 lg:pb-10 lg:pt-6">
+            @if (in_array($waHealth['status'] ?? '', ['down', 'degraded'], true))
+                <div role="alert" class="mb-3 flex gap-2.5 rounded-2xl bg-warning/15 px-4 py-3 text-[13px] text-warning-content">
+                    <x-shop.icon name="alert" />
+                    <div class="min-w-0">
+                        <p class="font-extrabold">Verifikasi WhatsApp sedang bermasalah</p>
+                        <p class="mt-0.5">Verifikasi WA otomatis dialihkan ke mode fallback: pembeli tetap bisa memesan dengan batas bayar di warung untuk nomor belum terverifikasi.</p>
+                        @if (! empty($waHealth['last_error']))
+                            <p class="mt-1 text-xs [overflow-wrap:anywhere]">Galat terakhir: {{ $waHealth['last_error'] }}</p>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             {{ $slot }}
         </main>
     </div>

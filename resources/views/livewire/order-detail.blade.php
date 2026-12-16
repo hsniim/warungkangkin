@@ -164,7 +164,7 @@
                             {{ $order->payment_status === 'paid' ? 'Pembayaran lunas' : 'Bukti terkirim, menunggu konfirmasi' }}
                         </p>
                         <button type="button" data-zoom data-zoom-title="Bukti pembayaran" class="block w-full cursor-zoom-in" aria-label="Perbesar bukti bayar">
-                            <img src="/storage/{{ ltrim($order->payment_proof_path, '/') }}" alt="Bukti pembayaran" class="max-h-56 w-full rounded-xl object-contain">
+                            <img src="{{ route('orders.payment-proof', ['order' => $order->order_code, 'token' => $order->access_token]) }}" alt="Bukti pembayaran" class="max-h-56 w-full rounded-xl object-contain">
                         </button>
                     </div>
                 @endif
