@@ -43,6 +43,22 @@
             </div>
         </form>
 
+        @if ($needsVerification)
+            <div class="rounded-2xl bg-warning/15 p-4 text-[13px] text-warning-content">
+                <p class="font-extrabold">Verifikasi nomor untuk melihat semua pesanan</p>
+                <p class="mt-1 leading-relaxed">Demi keamanan, pesanan dengan nomor ini hanya tampil penuh setelah nomor dibuktikan milik Anda.</p>
+                @if ($waGatewayAvailable)
+                    <button type="button" wire:click="startPhoneVerification" wire:loading.attr="disabled" wire:target="startPhoneVerification" class="shop-btn shop-btn-primary mt-3 w-full">
+                        <span wire:loading wire:target="startPhoneVerification" class="loading loading-spinner loading-xs"></span>
+                        <x-shop.icon name="chat" class="size-5" />
+                        Verifikasi lewat WhatsApp
+                    </button>
+                @else
+                    <p class="mt-2 font-semibold">Layanan verifikasi sedang tidak aktif. Buka pesanan lewat tautan nota Anda atau hubungi warung.</p>
+                @endif
+            </div>
+        @endif
+
         @forelse ($orders as $order)
             @php
                 $uniqueProductCount = $order->items->pluck('product_id')->filter()->unique()->count();
@@ -84,6 +100,7 @@
                 </div>
             </a>
         @empty
+            @unless ($needsVerification)
             <div class="rounded-2xl bg-base-100 px-6 py-12 text-center">
                 <span class="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-accent/10 text-primary">
                     <x-shop.icon name="receipt" class="size-8" />
@@ -99,8 +116,13 @@
                     @endguest
                 </div>
             </div>
+            @endunless
         @endforelse
 
         <x-shop.install-app />
     </div>
+
+    @if ($showVerificationModal)
+        <x-shop.phone-verify-sheet :code="$verificationCode" :url="$verificationWaUrl" />
+    @endif
 </div>

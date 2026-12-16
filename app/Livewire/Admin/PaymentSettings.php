@@ -59,6 +59,7 @@ class PaymentSettings extends Component
         }
 
         $qris->save();
+        \App\Models\AdminAuditLog::record('payment.qris_updated', $qris, [], ['is_active' => (bool) $qris->is_active, 'image_changed' => $this->qrisImage !== null]);
         $this->qrisImage = null;
 
         $this->dispatch('toast', message: 'Pengaturan QRIS berhasil disimpan.', type: 'success');
@@ -75,13 +76,14 @@ class PaymentSettings extends Component
             'accountNumber.required' => 'Nomor rekening wajib diisi.',
         ]);
 
-        PaymentAccount::create([
+        $created = PaymentAccount::create([
             'type' => 'transfer',
             'provider_name' => strtoupper(trim($this->bankName)),
             'account_number' => trim($this->accountNumber),
             'account_holder' => trim($this->accountHolder),
             'is_active' => true,
         ]);
+        \App\Models\AdminAuditLog::record('payment.bank_added', $created, [], ['provider_name' => $created->provider_name]);
 
         $this->reset(['bankName', 'accountNumber']);
         $this->dispatch('toast', message: 'Rekening bank berhasil ditambahkan.', type: 'success');
@@ -115,6 +117,7 @@ class PaymentSettings extends Component
             'account_number' => trim($this->editAccountNumber),
             'account_holder' => trim($this->editAccountHolder),
         ]);
+        \App\Models\AdminAuditLog::record('payment.bank_updated', $bank, [], ['provider_name' => $bank->provider_name]);
 
         $this->cancelEditBank();
         $this->dispatch('toast', message: 'Data rekening bank berhasil diperbarui.', type: 'success');
@@ -124,13 +127,16 @@ class PaymentSettings extends Component
     {
         $acc = PaymentAccount::findOrFail($id);
         $acc->update(['is_active' => ! $acc->is_active]);
+        \App\Models\AdminAuditLog::record('payment.account_toggled', $acc, [], ['is_active' => (bool) $acc->is_active]);
 
         $this->dispatch('toast', message: 'Status rekening diperbarui.', type: 'success');
     }
 
     public function deleteBankAccount(int $id): void
     {
-        PaymentAccount::where('type', 'transfer')->findOrFail($id)->delete();
+        $deleted = PaymentAccount::where('type', 'transfer')->findOrFail($id);
+        \App\Models\AdminAuditLog::record('payment.bank_deleted', $deleted, ['provider_name' => $deleted->provider_name]);
+        $deleted->delete();
         if ($this->editingBankId === $id) {
             $this->cancelEditBank();
         }

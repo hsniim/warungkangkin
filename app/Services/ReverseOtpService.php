@@ -8,11 +8,13 @@ use App\Models\PhoneVerification;
 use App\Models\User;
 use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 
 class ReverseOtpService
 {
+      private const COOKIE = 'wk_verified';
+
       public function __construct(private WhatsAppGatewayService $gateway) {}
 
       /**
@@ -78,15 +80,12 @@ class ReverseOtpService
                         'verified_at' => now(),
                   ]);
 
-                  // Simpan status terverifikasi di Redis selama 24 jam
-                  Cache::put("wa_verified_phone:{$localPhone}", true, now()->addHours(24));
-
                   // Jika dibuat oleh user yang sedang login, tandai nomor akunnya terverifikasi
                   $userId = $ticket->payload_snapshot['user_id'] ?? null;
                   if ($userId) {
+                        // Nomor yang sudah dipakai akun lain (terverifikasi atau tidak) tidak boleh dipindahkan
                         $phoneTakenByOther = User::whereIn('phone', PhoneNormalizer::variants($localPhone))
                               ->where('id', '!=', $userId)
-                              ->whereNotNull('phone_verified_at')
                               ->exists();
 
                         if (! $phoneTakenByOther) {
@@ -108,7 +107,7 @@ class ReverseOtpService
       }
 
       /**
-       * Periksa apakah nomor HP sudah terverifikasi lewat WhatsApp, akun, sesi, atau pernah menyelesaikan transaksi.
+       * Periksa apakah nomor HP sudah terverifikasi lewat WhatsApp di akun, sesi, atau perangkat ini.
        */
       public function isPhoneTrusted(string $phone): bool
       {
@@ -126,18 +125,42 @@ class ReverseOtpService
                   }
             }
 
+            // Status terverifikasi terikat pada PERANGKAT ini (sesi atau cookie terenkripsi),
+            // bukan pada nomornya: orang lain yang mengetik nomor yang sama tidak ikut dipercaya.
             $sessionVerified = PhoneNormalizer::toLocal((string) session('wa_verified_phone', ''));
             if ($sessionVerified !== '' && $sessionVerified === $localPhone) {
                   return true;
             }
 
-            if (Cache::get("wa_verified_phone:{$localPhone}") === true) {
-                  return true;
+            return in_array($localPhone, $this->cookiePhones(), true);
+      }
+
+      /** Nomor-nomor yang sudah dibuktikan perangkat ini (cookie terenkripsi Laravel, berlaku 90 hari). */
+      public function cookiePhones(): array
+      {
+            $raw = request()->cookie(self::COOKIE);
+            if (! is_string($raw) || $raw === '') {
+                  return [];
             }
 
-            // Pembeli lama yang pernah mengambil & menyelesaikan pesanan COD/transfer tidak perlu verifikasi ulang
-            return Order::whereIn('customer_phone', $variants)
-                  ->where('order_status', 'completed')
-                  ->exists();
+            return array_values(array_filter(
+                  explode(',', $raw),
+                  fn($p) => PhoneNormalizer::isValidIndonesianMobile($p)
+            ));
+      }
+
+      /** Ingat nomor terverifikasi di perangkat ini (dan di sesi). */
+      public function rememberPhone(string $localPhone): void
+      {
+            $phones = array_values(array_unique(array_merge($this->cookiePhones(), [$localPhone])));
+            $phones = array_slice($phones, -5);
+
+            session([
+                  'wa_verified_phone' => $localPhone,
+                  'wa_verified_at' => now()->toIso8601String(),
+                  'last_customer_phone' => $localPhone,
+            ]);
+
+            Cookie::queue(Cookie::make(self::COOKIE, implode(',', $phones), 60 * 24 * 90, '/', null, request()->isSecure(), false, 'lax'));
       }
 }

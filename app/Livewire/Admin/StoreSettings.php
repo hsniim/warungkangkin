@@ -73,10 +73,16 @@ class StoreSettings extends Component
 
         $setting = StoreSetting::first();
         if ($setting) {
+            $old = $setting->only(array_keys(collect($validated)->except('maps_url')->all()));
             $setting->update([
                 ...$validated,
                 'maps_url' => ! empty($validated['maps_url']) ? trim($validated['maps_url']) : null,
             ]);
+
+            $changed = collect($validated)->filter(fn($v, $k) => array_key_exists($k, $old) && (string) $old[$k] !== (string) $v);
+            if ($changed->isNotEmpty()) {
+                \App\Models\AdminAuditLog::record('settings.updated', $setting, $changed->map(fn($v, $k) => $old[$k])->all(), $changed->all());
+            }
         }
 
         $this->dispatch('toast', message: 'Pengaturan Warung Kangkin berhasil disimpan.', type: 'success');
@@ -116,6 +122,7 @@ class StoreSettings extends Component
         $admin->phone = $normalizedPhone;
         $admin->email = trim($this->admin_email) !== '' ? strtolower(trim($this->admin_email)) : null;
         $admin->save();
+        \App\Models\AdminAuditLog::record('admin.profile_updated', $admin);
 
         $this->admin_phone = $normalizedPhone;
         $this->dispatch('toast', message: 'Profil akun admin berhasil diperbarui.', type: 'success');
@@ -143,6 +150,7 @@ class StoreSettings extends Component
         $user->update([
             'password' => Hash::make($this->new_password),
         ]);
+        \App\Models\AdminAuditLog::record('admin.password_changed', $user);
 
         $this->reset(['current_password', 'new_password', 'new_password_confirmation']);
         $this->dispatch('toast', message: 'Password akun admin berhasil diperbarui.', type: 'success');

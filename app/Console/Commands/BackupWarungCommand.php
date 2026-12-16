@@ -62,12 +62,69 @@ class BackupWarungCommand extends Command
                   }
             }
 
+            // Bukti bayar bersifat pribadi (disk privat), ikut dicadangkan
+            $proofStorage = storage_path('app/private/payment-proofs');
+            if (File::isDirectory($proofStorage)) {
+                  $proofFile = "{$backupDir}/proofs-{$timestamp}.tar.gz";
+                  $proofTar = new Process(['tar', '-czf', $proofFile, '-C', storage_path('app/private'), 'payment-proofs']);
+                  $proofTar->setTimeout(300);
+                  $proofTar->run();
+
+                  if ($proofTar->isSuccessful()) {
+                        $this->info("Bukti bayar privat berhasil diarsipkan: {$proofFile}");
+                  } else {
+                        $this->warn('Arsip bukti bayar melewati beberapa file: ' . $proofTar->getErrorOutput());
+                  }
+            }
+
+            // Enkripsi (opsional) dan salinan kedua (opsional)
+            $passphrase = (string) config('warung.backup.passphrase', '');
+            $copyTo = (string) config('warung.backup.copy_to', '');
+            $fresh = array_filter(File::glob("{$backupDir}/*-{$timestamp}.*") ?: [], fn($f) => ! str_ends_with($f, '.enc'));
+
+            foreach ($fresh as $file) {
+                  $final = $file;
+
+                  if ($passphrase !== '') {
+                        $enc = new Process(
+                              ['openssl', 'enc', '-aes-256-cbc', '-pbkdf2', '-salt', '-pass', 'env:WARUNG_BACKUP_PASS', '-in', $file, '-out', $file . '.enc'],
+                              null,
+                              ['WARUNG_BACKUP_PASS' => $passphrase]
+                        );
+                        $enc->setTimeout(300);
+                        $enc->run();
+
+                        if ($enc->isSuccessful()) {
+                              File::delete($file);
+                              $final = $file . '.enc';
+                        } else {
+                              $this->warn('Enkripsi gagal, berkas dibiarkan tanpa enkripsi: ' . basename($file));
+                        }
+                  }
+
+                  if ($copyTo !== '') {
+                        if (File::isDirectory($copyTo) && is_writable($copyTo)) {
+                              File::copy($final, rtrim($copyTo, '/') . '/' . basename($final));
+                        } else {
+                              $this->warn("Folder salinan kedua tidak dapat ditulis: {$copyTo}");
+                        }
+                  }
+            }
+
             $keepDays = max(1, (int) $this->option('keep'));
             $cutoff = now()->subDays($keepDays)->getTimestamp();
 
             foreach (File::files($backupDir) as $file) {
                   if ($file->getMTime() < $cutoff) {
                         File::delete($file->getPathname());
+                  }
+            }
+
+            if ($copyTo !== '' && File::isDirectory($copyTo)) {
+                  foreach (File::files($copyTo) as $file) {
+                        if (preg_match('/^(db|media|proofs)-\d{8}-\d{6}\./', $file->getFilename()) && $file->getMTime() < $cutoff) {
+                              File::delete($file->getPathname());
+                        }
                   }
             }
 

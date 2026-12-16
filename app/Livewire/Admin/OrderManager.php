@@ -135,10 +135,14 @@ class OrderManager extends Component
                 return;
             }
 
+            $before = ['payment_status' => $order->payment_status, 'order_status' => $order->order_status];
+
             $order->update([
                 'payment_status' => 'paid',
                 'order_status' => $order->order_status === 'pending' ? 'confirmed' : $order->order_status,
             ]);
+
+            \App\Models\AdminAuditLog::record('order.payment_verified', $order, $before, ['payment_status' => 'paid', 'order_status' => $order->order_status]);
         });
 
         $this->dispatch('toast', message: 'Pembayaran dikonfirmasi lunas!', type: 'success');
@@ -166,7 +170,10 @@ class OrderManager extends Component
                 }
             }
 
+            $before = ['order_status' => $order->order_status, 'payment_status' => $order->payment_status];
             $order->update($updates);
+
+            \App\Models\AdminAuditLog::record('order.status_changed', $order, $before, ['order_status' => $nextStatus, 'payment_status' => $order->payment_status]);
         });
 
         $this->dispatch('toast', message: 'Status pesanan diperbarui.', type: 'success');
@@ -176,6 +183,10 @@ class OrderManager extends Component
     {
         $cancelOrder ??= app(CancelOrderAction::class);
         $result = $cancelOrder->execute($orderId, 'admin');
+
+        if ($result['ok']) {
+            \App\Models\AdminAuditLog::record('order.cancelled_by_admin', 'order:' . $orderId, [], ['order_status' => 'cancelled']);
+        }
 
         $this->dispatch('toast', message: $result['message'], type: $result['ok'] ? 'success' : 'error');
     }

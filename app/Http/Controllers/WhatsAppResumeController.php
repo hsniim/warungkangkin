@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PhoneVerification;
+use App\Services\ReverseOtpService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -81,17 +82,15 @@ class WhatsAppResumeController extends Controller
                   session(['wa_verified_checkout_draft' => $snapshot['checkout_form']]);
             }
 
-            session([
-                  'wa_verified_phone' => $record->phone,
-                  'wa_verified_at' => now()->toIso8601String(),
-                  'last_customer_phone' => $record->phone,
-            ]);
+            app(ReverseOtpService::class)->rememberPhone((string) $record->phone);
 
-            $targetRoute = $record->purpose === 'register' ? 'register' : 'checkout';
+            [$targetRoute, $message] = match ($record->purpose) {
+                  'register' => ['customer.register', "Nomor {$record->phone} berhasil diverifikasi! Silakan lengkapi pendaftaran."],
+                  'orders' => ['orders.index', "Nomor {$record->phone} berhasil diverifikasi! Pesanan Anda tampil di bawah."],
+                  default => ['checkout', "Nomor {$record->phone} berhasil diverifikasi! Silakan lanjutkan pesanan Anda."],
+            };
 
-            return redirect()
-                  ->route($targetRoute)
-                  ->with('success', "Nomor {$record->phone} berhasil diverifikasi! Silakan lanjutkan pesanan Anda.");
+            return redirect()->route($targetRoute)->with('success', $message);
       }
 
       private function isLinkPreviewBot(string $userAgent): bool

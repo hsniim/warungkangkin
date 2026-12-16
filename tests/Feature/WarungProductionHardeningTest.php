@@ -154,7 +154,7 @@ class WarungProductionHardeningTest extends TestCase
             'whatsapp.business_number' => '6281234567890',
             'whatsapp.cloud_api.phone_number_id' => '111222333',
             'whatsapp.cloud_api.access_token' => 'secret-token',
-            'whatsapp.cloud_api.app_secret' => '',
+            'whatsapp.cloud_api.app_secret' => 'test-secret',
         ]);
 
         [$product, $unit] = $this->seedProduct(15, 20000);
@@ -171,7 +171,8 @@ class WarungProductionHardeningTest extends TestCase
         ]);
 
         // Simulasikan webhook pesan masuk dari nomor HP Pak Slamet (format 628...)
-        $this->postJson(route('webhooks.whatsapp.handle'), [
+        // Webhook wajib bertanda tangan HMAC (App Secret), sama seperti kiriman asli dari Meta
+        $body = json_encode([
             'entry' => [[
                 'changes' => [[
                     'value' => [
@@ -184,7 +185,11 @@ class WarungProductionHardeningTest extends TestCase
                     ],
                 ]],
             ]],
-        ])->assertOk()->assertJson(['processed' => 1]);
+        ]);
+        $this->call('POST', route('webhooks.whatsapp.handle'), [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_HUB_SIGNATURE_256' => 'sha256=' . hash_hmac('sha256', $body, 'test-secret'),
+        ], $body)->assertOk()->assertJson(['processed' => 1]);
 
         $this->assertEquals('verified', $ticket->fresh()->status);
         $this->assertEquals('081288889999', $ticket->fresh()->phone);

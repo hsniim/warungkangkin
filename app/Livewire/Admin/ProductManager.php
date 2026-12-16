@@ -364,6 +364,11 @@ class ProductManager extends Component
             }
 
             $product->units()->whereNotIn('id', $keptIds)->delete();
+
+            \App\Models\AdminAuditLog::record($this->editingProductId ? 'product.updated' : 'product.created', $product, [], [
+                'name' => $product->name,
+                'units' => collect($this->units)->map(fn($u) => ($u['unit_name'] ?? '') . '=' . ($u['price'] ?? ''))->values()->all(),
+            ]);
         });
 
         $msg = $this->editingProductId ? 'Perubahan produk berhasil disimpan.' : 'Produk baru berhasil ditambahkan.';
@@ -375,7 +380,9 @@ class ProductManager extends Component
     public function toggleActive(int $productId): void
     {
         $product = Product::findOrFail($productId);
-        $product->update(['is_active' => ! $product->is_active]);
+        $wasActive = (bool) $product->is_active;
+        $product->update(['is_active' => ! $wasActive]);
+        \App\Models\AdminAuditLog::record('product.visibility_changed', $product, ['is_active' => $wasActive], ['is_active' => ! $wasActive]);
 
         $status = $product->is_active ? 'ditampilkan di katalog' : 'disembunyikan dari katalog';
         $this->dispatch('toast', message: "{$product->name} {$status}.", type: 'success');
@@ -413,6 +420,7 @@ class ProductManager extends Component
             $product->increment('stock_qty', $addedBaseStock);
             $product->refresh();
             $product->recordStockLog('restock', $addedBaseStock, null, "Restok +{$qty} {$unit->unit_name}");
+            \App\Models\AdminAuditLog::record('product.restocked', $product, [], ['added_base_stock' => $addedBaseStock, 'stock_qty' => $product->stock_qty]);
 
             $this->dispatch('toast', message: "Stok {$product->name} bertambah (+{$qty} {$unit->unit_name}).", type: 'success');
         });

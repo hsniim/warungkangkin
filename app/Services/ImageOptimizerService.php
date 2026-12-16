@@ -9,25 +9,25 @@ use Illuminate\Support\Str;
 class ImageOptimizerService
 {
       /**
-       * Mengoptimalkan dan menyimpan gambar ke storage/app/public/{directory}.
+       * Mengoptimalkan dan menyimpan gambar ke disk yang dipilih ('public' = storage/app/public, 'local' = storage/app/private).
        * Otomatis mengecilkan dimensi serta menghapus metadata EXIF/GPS kamera HP.
        */
-      public function storeOptimized(UploadedFile $file, string $directory, int $maxDimension = 1280, int $quality = 78): string
+      public function storeOptimized(UploadedFile $file, string $directory, int $maxDimension = 1280, int $quality = 78, string $disk = 'public'): string
       {
             $realPath = $file->getRealPath();
 
             if (! $realPath || ! function_exists('imagecreatefromstring')) {
-                  return $file->store($directory, 'public');
+                  return $file->store($directory, $disk);
             }
 
             $rawBytes = @file_get_contents($realPath);
             if ($rawBytes === false) {
-                  return $file->store($directory, 'public');
+                  return $file->store($directory, $disk);
             }
 
             $sourceImage = @imagecreatefromstring($rawBytes);
             if (! $sourceImage) {
-                  return $file->store($directory, 'public');
+                  return $file->store($directory, $disk);
             }
 
             $origWidth = imagesx($sourceImage);
@@ -35,7 +35,7 @@ class ImageOptimizerService
 
             if ($origWidth <= 0 || $origHeight <= 0) {
                   imagedestroy($sourceImage);
-                  return $file->store($directory, 'public');
+                  return $file->store($directory, $disk);
             }
 
             $newWidth = $origWidth;
@@ -66,11 +66,11 @@ class ImageOptimizerService
             imagedestroy($canvas);
 
             if (! $optimizedJpeg) {
-                  return $file->store($directory, 'public');
+                  return $file->store($directory, $disk);
             }
 
             $relativePath = trim($directory, '/') . '/' . Str::uuid() . '.jpg';
-            Storage::disk('public')->put($relativePath, $optimizedJpeg);
+            Storage::disk($disk)->put($relativePath, $optimizedJpeg);
 
             return $relativePath;
       }

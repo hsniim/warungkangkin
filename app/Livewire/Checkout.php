@@ -141,7 +141,7 @@ class Checkout extends Component
       /**
        * Dipanggil berkala (wire:poll.3s) saat modal verifikasi terbuka di browser utama.
        */
-      public function checkPhoneVerification(): void
+      public function checkPhoneVerification(ReverseOtpService $otpService): void
       {
             if (! $this->verificationTicketId) {
                   return;
@@ -165,11 +165,7 @@ class Checkout extends Component
                   $this->showVerificationModal = false;
                   $this->verificationTicketId = null;
 
-                  session([
-                        'wa_verified_phone' => $this->customer_phone,
-                        'wa_verified_at' => now()->toIso8601String(),
-                        'last_customer_phone' => $this->customer_phone,
-                  ]);
+                  $otpService->rememberPhone($this->customer_phone);
 
                   $this->dispatch('toast', message: "Nomor {$this->customer_phone} berhasil terverifikasi!", type: 'success');
             }
@@ -276,9 +272,11 @@ class Checkout extends Component
             $availability = $this->getPaymentAvailability((float) ($cart['total_amount'] ?? 0), $this->isPhoneVerified);
 
             if ($this->payment_method === 'cod' && ! $availability['can_cod']) {
-                  $msg = ! $this->isPhoneVerified && $this->waGatewayAvailable
-                        ? 'Nominal COD melebihi batas tamu. Verifikasi nomor WA atau pilih Transfer/QRIS.'
-                        : 'Metode COD tidak tersedia untuk nominal belanja ini.';
+                  $msg = $availability['cod_blocked']
+                        ? 'Bayar di warung sementara tidak tersedia untuk nomor ini. Silakan pilih QRIS atau Transfer Bank.'
+                        : (! $this->isPhoneVerified && $this->waGatewayAvailable
+                              ? 'Nominal COD melebihi batas tamu. Verifikasi nomor WA atau pilih Transfer/QRIS.'
+                              : 'Metode COD tidak tersedia untuk nominal belanja ini.');
                   $this->dispatch('toast', message: $msg, type: 'error');
                   return false;
             }
@@ -320,8 +318,14 @@ class Checkout extends Component
 
             $canCod = ($effectiveMaxCod <= 0 || $totalAmount <= $effectiveMaxCod);
 
+            $codBlocked = app(OrderService::class)->isCodBlockedByNoShow(PhoneNormalizer::toLocal($this->customer_phone));
+            if ($codBlocked) {
+                  $canCod = false;
+            }
+
             return [
                   'can_cod' => $canCod,
+                  'cod_blocked' => $codBlocked,
                   'max_cod' => $effectiveMaxCod,
                   'has_qris' => $hasQris,
                   'has_transfer' => $hasTransfer,

@@ -1,0 +1,34 @@
+# Contoh Nginx untuk Warung Kangkin (PHP-FPM). Ganti domain dan path. Pasang HTTPS (mis. certbot) lalu pastikan TRUSTED_PROXIES=127.0.0.1.
+server {
+    listen 80;
+    server_name GANTI-domain-anda.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name GANTI-domain-anda.com;
+    root /var/www/warungkangkin/public;
+    index index.php;
+
+    # ssl_certificate / ssl_certificate_key diisi certbot
+
+    client_max_body_size 6m;          # foto bukti bayar & ulasan (maks 3 MB per berkas)
+
+    location / { try_files $uri $uri/ /index.php?$query_string; }
+
+    location ~ \.php$ {
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_pass unix:/run/php/php8.3-fpm.sock;
+    }
+
+    # Aset hasil build: nama berkas unik per versi
+    location /build/ { expires 1y; add_header Cache-Control "public, immutable"; }
+
+    # service worker harus selalu segar
+    location = /sw.js { add_header Cache-Control "no-cache"; }
+
+    # Jangan pernah menyajikan berkas tersembunyi / storage privat
+    location ~ /\.(?!well-known) { deny all; }
+}

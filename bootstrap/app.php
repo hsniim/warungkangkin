@@ -13,10 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        $proxies = env('TRUSTED_PROXIES', '*');
-        $middleware->trustProxies(
-            at: $proxies === '*' ? '*' : array_map('trim', explode(',', (string) $proxies))
-        );
+        // Proxy tepercaya dibaca otomatis oleh framework dari config/trustedproxy.php (TRUSTED_PROXIES),
+        // sehingga tetap berlaku setelah `php artisan config:cache`.
+
+        // Webhook WhatsApp dipanggil server Meta/WAHA, tanpa token CSRF. Keamanannya lewat tanda tangan HMAC.
+        $middleware->preventRequestForgery(except: ['webhooks/whatsapp']);
 
         $middleware->web(append: [
             SecurityHeadersMiddleware::class,

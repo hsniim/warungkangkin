@@ -17,6 +17,21 @@
                 <input id="phone" type="tel" inputmode="tel" autocomplete="tel" wire:model="phone" placeholder="081234567890" class="shop-input">
                 <p class="mt-1.5 text-xs text-base-content/55">Pesanan lama dengan nomor ini otomatis tersambung.</p>
                 @error('phone') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+
+                @if ($waGatewayAvailable)
+                    @if ($phoneVerified)
+                        <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent/12 px-3 py-1 text-xs font-bold text-primary">
+                            <x-shop.icon name="check" class="size-3.5" /> Nomor Terverifikasi
+                        </p>
+                    @else
+                        <button type="button" wire:click="startPhoneVerification" wire:loading.attr="disabled" wire:target="startPhoneVerification" class="shop-btn shop-btn-outline mt-2 w-full">
+                            <span wire:loading wire:target="startPhoneVerification" class="loading loading-spinner loading-xs"></span>
+                            <x-shop.icon name="chat" class="size-5" />
+                            Verifikasi lewat WhatsApp
+                        </button>
+                        <p class="mt-1.5 text-xs leading-relaxed text-base-content/55">Wajib agar akun aman: cukup satu ketukan, tanpa kode yang harus diingat.</p>
+                    @endif
+                @endif
             </div>
 
             <div>
@@ -52,4 +67,8 @@
             <a href="{{ route('customer.login', $redirect ? ['redirect' => $redirect] : []) }}" wire:navigate class="font-bold text-primary">Masuk</a>
         </p>
     </div>
+
+    @if ($showVerificationModal)
+        <x-shop.phone-verify-sheet :code="$verificationCode" :url="$verificationWaUrl" />
+    @endif
 </div>

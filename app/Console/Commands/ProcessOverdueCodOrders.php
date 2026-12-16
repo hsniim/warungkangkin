@@ -21,7 +21,8 @@ class ProcessOverdueCodOrders extends Command
             $now = now('Asia/Jakarta');
 
             $orders = Order::where('payment_method', 'cod')
-                  ->whereIn('order_status', ['pending', 'confirmed', 'preparing', 'ready'])
+                  ->where('payment_status', 'unpaid')
+                  ->whereIn('order_status', ['pending', 'confirmed', 'packing', 'ready_for_pickup'])
                   ->get();
 
             $warned = 0;
@@ -74,16 +75,29 @@ class ProcessOverdueCodOrders extends Command
             return self::SUCCESS;
       }
 
+      /**
+       * Akhir jam ambil pesanan. Format slot dari PickupSlotService:
+       *  - "Hari ini, 09:00 - 11:00" / "Besok, 09:00 - 11:00"
+       *  - "Secepatnya (15 - 30 menit lagi)" -> dihitung dari waktu pesan + batas atas menit
+       */
       private function resolveSlotEnd(Order $order): ?Carbon
       {
             $slot = (string) $order->pickup_time_slot;
-            if (! preg_match('/(\d{1,2}:\d{2})(?:\s*-\s*(\d{1,2}:\d{2}))?/', $slot, $matches)) {
-                  return null;
+            $created = ($order->created_at ?? now())->copy()->timezone('Asia/Jakarta');
+
+            if (preg_match('/^Secepatnya.*?(\d+)\s*-\s*(\d+)\s*menit/iu', $slot, $m)) {
+                  return $created->copy()->addMinutes((int) $m[2]);
             }
 
-            $endTime = $matches[2] ?? $matches[1];
-            $date = ($order->created_at ?? now())->copy()->timezone('Asia/Jakarta')->format('Y-m-d');
+            if (preg_match('/^(?:(Hari ini|Besok)\D*?)?(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/iu', $slot, $m)) {
+                  $day = $created->copy()->startOfDay();
+                  if (mb_strtolower((string) $m[1]) === 'besok') {
+                        $day->addDay();
+                  }
 
-            return Carbon::createFromFormat('Y-m-d H:i', "{$date} {$endTime}", 'Asia/Jakarta');
+                  return Carbon::createFromFormat('Y-m-d H:i', $day->format('Y-m-d') . ' ' . $m[3], 'Asia/Jakarta');
+            }
+
+            return null;
       }
 }
