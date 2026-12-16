@@ -19,10 +19,13 @@ class Order extends Model
         'payment_method',
         'payment_status',
         'order_status',
+        'cancellation_reason',
         'payment_proof_path',
+        'payment_proof_disk',
         'total_amount',
         'notes',
         'expires_at',
+        'overdue_notified_at',
         'completed_at',
     ];
 
@@ -31,6 +34,7 @@ class Order extends Model
         return [
             'total_amount' => 'decimal:2',
             'expires_at' => 'datetime',
+            'overdue_notified_at' => 'datetime',
             'completed_at' => 'datetime',
         ];
     }
