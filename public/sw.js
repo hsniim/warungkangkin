@@ -1,7 +1,12 @@
 // Service worker Warung Kangkin: mode pasang di HP + halaman luring.
 // Halaman dan data (harga, stok, pesanan) SELALU diambil dari server, tidak disimpan di sini.
-const CACHE = 'wk-v1';
+const CACHE = 'wk-v2';
 const SHELL = ['/offline.html', '/icon.svg', '/icon-192.png'];
+
+// Jalur dinamis yang TIDAK PERNAH boleh disimpan atau dijawab dari cache
+// (Livewire memakai token CSRF; halaman transaksi memuat stok, harga, dan data pribadi).
+const NEVER_CACHE = ['/livewire', '/checkout', '/pesanan', '/admin', '/webhooks', '/verifikasi-wa'];
+const isDynamic = (pathname) => NEVER_CACHE.some((prefix) => pathname === prefix || pathname.startsWith(prefix + '/'));
 
 self.addEventListener('install', (event) => {
     event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)));
@@ -19,14 +24,18 @@ self.addEventListener('fetch', (event) => {
     const { request } = event;
     if (request.method !== 'GET') return;
 
+    // Lewati service worker sepenuhnya untuk jalur dinamis: langsung ke jaringan
+    if (isDynamic(new URL(request.url).pathname)) return;
+
     if (request.mode === 'navigate') {
         event.respondWith(fetch(request).catch(() => caches.match('/offline.html')));
         return;
     }
 
-    // Aset hasil build punya nama unik per versi, aman disimpan
+    // Hanya aset statis: hasil build (nama unik per versi), ikon, dan halaman luring
     const url = new URL(request.url);
-    if (url.origin === self.location.origin && url.pathname.startsWith('/build/assets/')) {
+    const isStatic = url.pathname.startsWith('/build/') || SHELL.includes(url.pathname);
+    if (url.origin === self.location.origin && isStatic) {
         event.respondWith(
             caches.match(request).then(
                 (hit) =>

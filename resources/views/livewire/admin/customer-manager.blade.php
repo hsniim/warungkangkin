@@ -33,6 +33,8 @@
                     @endif
                 </div>
 
+                <x-admin.customer-badges :customer="$cust" class="mt-3" />
+
                 <dl class="mt-3 grid grid-cols-2 gap-3 rounded-xl bg-base-200 px-3 py-2.5 text-[13px]">
                     <div>
                         <dt class="text-xs text-base-content/55">Belanja selesai</dt>
@@ -44,7 +46,7 @@
                     </div>
                 </dl>
 
-                <x-admin.customer-actions :customer="$cust" class="mt-3" />
+                <x-admin.customer-actions :customer="$cust" :can-verify="method_exists($this, 'verifyCustomerPhone')" class="mt-3" />
             </article>
         @empty
             <x-admin.empty icon="users" title="Belum ada pelanggan yang cocok" text="Akun yang didaftarkan pembeli akan muncul di sini." />
@@ -75,7 +77,10 @@
                                 $waNum = preg_replace('/^0/', '62', preg_replace('/\D+/', '', (string) $cust->phone));
                             @endphp
                             <tr wire:key="row-cust-{{ $cust->id }}">
-                                <td class="!align-middle font-bold">{{ $cust->name }}</td>
+                                <td class="!align-middle">
+                                    <p class="font-bold">{{ $cust->name }}</p>
+                                    <x-admin.customer-badges :customer="$cust" class="mt-1" />
+                                </td>
                                 <td class="!align-middle">
                                     @if ($cust->phone)
                                         <a href="https://wa.me/{{ $waNum }}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-primary">
@@ -89,7 +94,7 @@
                                 <td class="!align-middle text-right tabular-nums">{{ $cust->completed_orders_count }} kali</td>
                                 <td class="!align-middle text-right font-bold tabular-nums">Rp{{ number_format((float) ($cust->completed_total_spent ?? 0), 0, ',', '.') }}</td>
                                 <td class="!align-middle">
-                                    <x-admin.customer-actions :customer="$cust" table />
+                                    <x-admin.customer-actions :customer="$cust" :can-verify="method_exists($this, 'verifyCustomerPhone')" table />
                                 </td>
                             </tr>
                         @endforeach

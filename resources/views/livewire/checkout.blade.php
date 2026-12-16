@@ -7,6 +7,20 @@
     <x-shop.appbar :title="$mode === 'express' ? 'Beli langsung' : 'Checkout'" :back="route('home')" />
 
     <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
+        {{-- Hasil dari tautan balik WhatsApp --}}
+        @if (session('success'))
+            <div role="status" class="flex gap-2.5 bg-accent/10 px-4 py-3 text-[13px] font-semibold text-primary sm:rounded-2xl">
+                <x-shop.icon name="check" />
+                <p>{{ session('success') }}</p>
+            </div>
+        @endif
+        @if (session('error'))
+            <div role="alert" class="flex gap-2.5 bg-error/10 px-4 py-3 text-[13px] font-semibold text-error sm:rounded-2xl">
+                <x-shop.icon name="alert" />
+                <p>{{ session('error') }}</p>
+            </div>
+        @endif
+
         {{-- Peringatan perubahan harga / stok --}}
         @if (! empty($cartWarnings))
             <div class="flex gap-2.5 bg-warning/15 px-4 py-3 text-[13px] text-warning-content sm:rounded-2xl">
@@ -56,6 +70,27 @@
                     <label for="customer_phone" class="shop-label">Nomor WhatsApp</label>
                     <input id="customer_phone" type="tel" inputmode="tel" wire:model="customer_phone" autocomplete="tel" placeholder="081234567890" class="shop-input">
                     @error('customer_phone') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+
+                    @if ($waGatewayAvailable)
+                        @if ($isPhoneVerified)
+                            <p class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-accent/12 px-3 py-1 text-xs font-bold text-primary">
+                                <x-shop.icon name="check" class="size-3.5" /> Nomor Terverifikasi
+                            </p>
+                        @else
+                            <button type="button" wire:click="startPhoneVerification" wire:loading.attr="disabled" wire:target="startPhoneVerification" class="shop-btn shop-btn-outline mt-2 w-full">
+                                <span wire:loading wire:target="startPhoneVerification" class="loading loading-spinner loading-xs"></span>
+                                <x-shop.icon name="chat" class="size-5" />
+                                Verifikasi lewat WhatsApp
+                            </button>
+                            <p class="mt-1.5 text-xs leading-relaxed text-base-content/55">
+                                @if (! $availability['can_cod'])
+                                    Belanja ini melebihi batas bayar di warung untuk nomor yang belum terverifikasi. Setelah verifikasi, batas bayar di warung menjadi lebih besar.
+                                @else
+                                    Opsional. Nomor yang sudah terverifikasi boleh bayar di warung dengan belanja lebih besar.
+                                @endif
+                            </p>
+                        @endif
+                    @endif
                 </div>
 
                 <div>
@@ -145,7 +180,12 @@
                             <span class="min-w-0 flex-1">
                                 <span class="block text-sm font-bold {{ $disabled ? 'opacity-45' : '' }}">{{ $label }}</span>
                                 @if ($disabled)
-                                    <span class="block text-xs font-medium text-error">Hanya untuk belanja sampai Rp{{ number_format($availability['max_cod'], 0, ',', '.') }}</span>
+                                    <span class="block text-xs font-medium text-error">
+                                        Hanya untuk belanja sampai Rp{{ number_format($availability['max_cod'], 0, ',', '.') }}
+                                        @if ($waGatewayAvailable && ! $isPhoneVerified)
+                                            <span class="block font-normal">Verifikasi nomor WhatsApp untuk batas yang lebih besar.</span>
+                                        @endif
+                                    </span>
                                 @else
                                     <span class="block text-xs text-base-content/55">{{ $hint }}</span>
                                 @endif
@@ -232,6 +272,66 @@
                         <span wire:loading wire:target="placeOrder" class="loading loading-spinner loading-xs"></span>
                         Ya, pesan
                     </button>
+                </div>
+            </div>
+        </div>
+    @endif
+    {{-- Modal verifikasi nomor lewat WhatsApp --}}
+    @if ($showVerificationModal)
+        <div
+            class="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Verifikasi nomor WhatsApp"
+            wire:poll.3s="checkPhoneVerification"
+            x-data
+            x-trap.noscroll="true"
+            x-on:keydown.escape.window="$wire.cancelPhoneVerification()"
+            data-modal
+        >
+            <div class="sheet-backdrop" wire:click="cancelPhoneVerification"></div>
+
+            <div class="sheet-panel">
+                <div class="sheet-handle"></div>
+                <div class="sheet-head">
+                    <h2 class="sheet-title min-w-0 flex-1">Verifikasi nomor WhatsApp</h2>
+                    <button type="button" wire:click="cancelPhoneVerification" class="shop-iconbtn" aria-label="Tutup">
+                        <x-shop.icon name="x" />
+                    </button>
+                </div>
+
+                <div class="sheet-body space-y-4">
+                    <ol class="space-y-3 text-[15px] leading-snug">
+                        @foreach ([
+                            'Ketuk tombol hijau <b>Buka WhatsApp &amp; Kirim Kode</b> di bawah.',
+                            'Di aplikasi WhatsApp, tekan tombol <b>Kirim</b> (panah hijau).',
+                            'Ketuk tautan balasan dari Warung Kangkin, atau kembali ke halaman ini.',
+                        ] as $i => $step)
+                            <li class="flex items-start gap-3">
+                                <span class="grid size-8 shrink-0 place-items-center rounded-full bg-primary text-sm font-extrabold text-primary-content">{{ $i + 1 }}</span>
+                                <span class="pt-1">{!! $step !!}</span>
+                            </li>
+                        @endforeach
+                    </ol>
+
+                    <div class="rounded-2xl bg-base-200 px-4 py-3 text-center">
+                        <p class="text-xs font-semibold text-base-content/60">Kode verifikasi kamu</p>
+                        <p class="mt-1 text-4xl font-extrabold tracking-[0.25em] text-primary" aria-label="Kode {{ $verificationCode }}">{{ $verificationCode }}</p>
+                    </div>
+
+                    <a href="{{ $verificationWaUrl }}" target="_blank" rel="noopener" class="shop-btn shop-btn-primary w-full !h-14 text-base">
+                        <x-shop.icon name="chat" class="size-6" />
+                        Buka WhatsApp &amp; Kirim Kode
+                    </a>
+
+                    <p class="flex items-center justify-center gap-2 text-xs text-base-content/55">
+                        <span class="loading loading-spinner loading-xs"></span>
+                        Menunggu pesan dari WhatsApp kamu. Isian dan keranjang tetap aman.
+                    </p>
+                </div>
+
+                <div class="sheet-foot">
+                    <button type="button" wire:click="cancelPhoneVerification" class="shop-btn shop-btn-quiet">Batal</button>
                 </div>
             </div>
         </div>

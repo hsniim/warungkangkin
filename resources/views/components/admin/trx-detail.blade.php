@@ -1,6 +1,8 @@
 @props(['trx', 'rp'])
 
 <div class="space-y-3 border-t border-base-300 p-4 text-[13px]">
+    <x-admin.order-flags :order="$trx" />
+
     <dl class="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
         @foreach ([
             'Nomor WA' => $trx->customer_phone,
@@ -30,7 +32,7 @@
     @endif
 
     @if ($trx->payment_proof_path)
-        <button type="button" data-zoom="/storage/{{ ltrim($trx->payment_proof_path, '/') }}" data-zoom-title="Bukti bayar {{ $trx->order_code }}" class="shop-btn shop-btn-quiet w-full">
+        <button type="button" data-zoom="{{ route('orders.payment-proof', ['order' => $trx->order_code]) }}" data-zoom-title="Bukti bayar {{ $trx->order_code }}" class="shop-btn shop-btn-quiet w-full">
             <x-shop.icon name="image" /> Lihat bukti bayar
         </button>
     @endif

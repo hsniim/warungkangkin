@@ -96,6 +96,8 @@
                     <span class="truncate text-xs text-base-content/55">{{ $order->order_code }}, masuk {{ $order->created_at->timezone('Asia/Jakarta')->format('H:i') }}</span>
                 </div>
 
+                <x-admin.order-flags :order="$order" class="mt-2" />
+
                 <div class="mt-3 flex items-start justify-between gap-3">
                     <div class="min-w-0">
                         <p class="truncate text-base font-extrabold">{{ $order->customer_name }}</p>
@@ -131,7 +133,7 @@
                 @endif
 
                 @if (! $closed && $order->payment_proof_path)
-                    <button type="button" data-zoom="/storage/{{ ltrim($order->payment_proof_path, '/') }}" data-zoom-title="Bukti bayar {{ $order->order_code }}" class="shop-btn shop-btn-quiet mt-3 w-full">
+                    <button type="button" data-zoom="{{ route('orders.payment-proof', ['order' => $order->order_code]) }}" data-zoom-title="Bukti bayar {{ $order->order_code }}" class="shop-btn shop-btn-quiet mt-3 w-full">
                         <x-shop.icon name="image" /> Lihat bukti bayar
                     </button>
                 @endif
@@ -177,6 +179,7 @@
                             <tr wire:key="row-{{ $order->id }}" @if ($isActiveTab) x-show="stage === 'semua' || stage === '{{ $stageKey }}'" @endif>
                                 <td class="whitespace-nowrap">
                                     <span class="shop-pill {{ $statusTone }}">{{ $statusLabel }}</span>
+                                    <x-admin.order-flags :order="$order" class="mt-1.5" />
                                     <p class="mt-1.5 font-bold">{{ $order->order_code }}</p>
                                     <p class="text-xs text-base-content/55">Masuk {{ $order->created_at->timezone('Asia/Jakarta')->format('d M, H:i') }}</p>
                                 </td>
@@ -204,7 +207,7 @@
                                         {{ ['paid' => 'lunas', 'waiting_verification' => 'cek bukti', 'unpaid' => 'belum bayar', 'cancelled' => 'batal'][$order->payment_status] ?? $order->payment_status }}
                                     </p>
                                     @if ($order->payment_proof_path)
-                                        <button type="button" data-zoom="/storage/{{ ltrim($order->payment_proof_path, '/') }}" data-zoom-title="Bukti bayar {{ $order->order_code }}" class="mt-1 cursor-pointer text-xs font-bold text-info hover:underline">Lihat bukti</button>
+                                        <button type="button" data-zoom="{{ route('orders.payment-proof', ['order' => $order->order_code]) }}" data-zoom-title="Bukti bayar {{ $order->order_code }}" class="mt-1 cursor-pointer text-xs font-bold text-info hover:underline">Lihat bukti</button>
                                     @endif
                                 </td>
                                 <td>

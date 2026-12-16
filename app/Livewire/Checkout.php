@@ -3,10 +3,14 @@
 namespace App\Livewire;
 
 use App\Models\PaymentAccount;
+use App\Models\PhoneVerification;
 use App\Models\StoreSetting;
 use App\Services\CartService;
 use App\Services\OrderService;
 use App\Services\PickupSlotService;
+use App\Services\ReverseOtpService;
+use App\Services\WhatsAppGatewayService;
+use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -30,9 +34,34 @@ class Checkout extends Component
       public string $payment_method = 'cod';
       public string $notes = '';
 
-      public function mount(CartService $cartService, PickupSlotService $slotService): void
-      {
+      // State Reverse WhatsApp OTP (siap diikat ke UI oleh frontend)
+      public bool $waGatewayAvailable = false;
+      public bool $isPhoneVerified = false;
+      public ?string $verificationTicketId = null;
+      public ?string $verificationCode = null;
+      public ?string $verificationWaUrl = null;
+      public ?string $verificationExpiresAt = null;
+      public bool $showVerificationModal = false;
+
+      public function mount(
+            CartService $cartService,
+            PickupSlotService $slotService,
+            WhatsAppGatewayService $waGateway,
+            ReverseOtpService $otpService
+      ): void {
             $this->idempotencyKey = (string) Str::uuid();
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+
+            // Pulihkan draf checkout jika pembeli kembali lewat tautan In-App Browser WhatsApp
+            $draft = session()->pull('wa_verified_checkout_draft');
+            if (is_array($draft)) {
+                  $this->mode = (string) ($draft['mode'] ?? $this->mode);
+                  $this->customer_name = (string) ($draft['customer_name'] ?? '');
+                  $this->customer_phone = (string) ($draft['customer_phone'] ?? '');
+                  $this->pickup_time_slot = (string) ($draft['pickup_time_slot'] ?? '');
+                  $this->payment_method = (string) ($draft['payment_method'] ?? 'cod');
+                  $this->notes = (string) ($draft['notes'] ?? '');
+            }
 
             $activeCart = $this->mode === 'express'
                   ? $cartService->getExpressCart()
@@ -51,26 +80,116 @@ class Checkout extends Component
             }
 
             $slotInfo = $slotService->getAvailableSlots();
-            $this->pickup_time_slot = $slotInfo['default_slot'];
+            if ($this->pickup_time_slot === '' || ! in_array($this->pickup_time_slot, $slotInfo['slots'], true)) {
+                  $this->pickup_time_slot = $slotInfo['default_slot'];
+            }
 
-            $availability = $this->getPaymentAvailability((float) $activeCart['total_amount']);
+            if ($this->customer_phone === '') {
+                  if (Auth::check()) {
+                        $this->customer_name = $this->customer_name !== '' ? $this->customer_name : Auth::user()->name;
+                        $this->customer_phone = Auth::user()->phone ?? '';
+                  } else {
+                        $this->customer_phone = (string) session('wa_verified_phone', session('last_customer_phone', ''));
+                  }
+            } elseif (session()->has('wa_verified_phone')) {
+                  $this->customer_phone = (string) session('wa_verified_phone');
+            }
+
+            $this->isPhoneVerified = $this->customer_phone !== '' && $otpService->isPhoneTrusted($this->customer_phone);
+
+            $availability = $this->getPaymentAvailability((float) $activeCart['total_amount'], $this->isPhoneVerified);
             if (! $availability['can_cod']) {
                   $this->payment_method = $availability['has_qris']
                         ? 'qris'
                         : ($availability['has_transfer'] ? 'transfer' : 'cod');
             }
+      }
 
-            if (Auth::check()) {
-                  $this->customer_name = Auth::user()->name;
-                  $this->customer_phone = Auth::user()->phone ?? '';
-            } else {
-                  $this->customer_phone = session('last_customer_phone', '');
+      public function updatedCustomerPhone(string $value, ReverseOtpService $otpService): void
+      {
+            $this->isPhoneVerified = $value !== '' && $otpService->isPhoneTrusted($value);
+      }
+
+      public function startPhoneVerification(
+            CartService $cartService,
+            ReverseOtpService $otpService,
+            WhatsAppGatewayService $waGateway
+      ): void {
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+
+            if (! $this->waGatewayAvailable) {
+                  $this->dispatch('toast', message: 'Layanan verifikasi WA sedang tidak aktif, Anda tetap dapat memesan langsung.', type: 'info');
+                  return;
+            }
+
+            $ticket = $otpService->createTicket('checkout', [
+                  'mode' => $this->mode,
+                  'customer_name' => trim($this->customer_name),
+                  'customer_phone' => PhoneNormalizer::toLocal($this->customer_phone),
+                  'pickup_time_slot' => $this->pickup_time_slot,
+                  'payment_method' => $this->payment_method,
+                  'notes' => trim($this->notes),
+            ]);
+
+            $this->verificationTicketId = $ticket->id;
+            $this->verificationCode = $ticket->code;
+            $this->verificationWaUrl = $waGateway->buildClickToChatUrl($ticket->code);
+            $this->verificationExpiresAt = $ticket->expires_at?->toIso8601String();
+            $this->showVerificationModal = true;
+      }
+
+      /**
+       * Dipanggil berkala (wire:poll.3s) saat modal verifikasi terbuka di browser utama.
+       */
+      public function checkPhoneVerification(): void
+      {
+            if (! $this->verificationTicketId) {
+                  return;
+            }
+
+            $ticket = PhoneVerification::find($this->verificationTicketId);
+            if (! $ticket) {
+                  return;
+            }
+
+            if ($ticket->isExpired()) {
+                  $this->showVerificationModal = false;
+                  $this->verificationTicketId = null;
+                  $this->dispatch('toast', message: 'Kode verifikasi kedaluwarsa. Silakan buat kode baru.', type: 'error');
+                  return;
+            }
+
+            if ($ticket->isVerified() && $ticket->phone) {
+                  $this->customer_phone = PhoneNormalizer::toLocal($ticket->phone);
+                  $this->isPhoneVerified = true;
+                  $this->showVerificationModal = false;
+                  $this->verificationTicketId = null;
+
+                  session([
+                        'wa_verified_phone' => $this->customer_phone,
+                        'wa_verified_at' => now()->toIso8601String(),
+                        'last_customer_phone' => $this->customer_phone,
+                  ]);
+
+                  $this->dispatch('toast', message: "Nomor {$this->customer_phone} berhasil terverifikasi!", type: 'success');
             }
       }
 
-      public function reviewBeforeOrder(CartService $cartService, PickupSlotService $slotService): void
+      public function cancelPhoneVerification(): void
       {
-            if (! $this->validateCheckoutInput($cartService, $slotService)) {
+            $this->showVerificationModal = false;
+            $this->verificationTicketId = null;
+            $this->verificationCode = null;
+            $this->verificationWaUrl = null;
+      }
+
+      public function reviewBeforeOrder(
+            CartService $cartService,
+            PickupSlotService $slotService,
+            ReverseOtpService $otpService,
+            WhatsAppGatewayService $waGateway
+      ): void {
+            if (! $this->validateCheckoutInput($cartService, $slotService, $otpService, $waGateway)) {
                   return;
             }
 
@@ -80,18 +199,22 @@ class Checkout extends Component
       public function placeOrder(
             OrderService $orderService,
             CartService $cartService,
-            PickupSlotService $slotService
+            PickupSlotService $slotService,
+            ReverseOtpService $otpService,
+            WhatsAppGatewayService $waGateway
       ): void {
             $this->showConfirmModal = false;
 
-            if (! $this->validateCheckoutInput($cartService, $slotService)) {
+            if (! $this->validateCheckoutInput($cartService, $slotService, $otpService, $waGateway)) {
                   return;
             }
+
+            $normalizedPhone = PhoneNormalizer::toLocal($this->customer_phone);
 
             try {
                   $order = $orderService->createPickupOrder([
                         'customer_name' => trim($this->customer_name),
-                        'customer_phone' => trim($this->customer_phone),
+                        'customer_phone' => $normalizedPhone,
                         'pickup_time_slot' => $this->pickup_time_slot,
                         'payment_method' => $this->payment_method,
                         'notes' => trim($this->notes),
@@ -104,6 +227,8 @@ class Checkout extends Component
                         session(['allowed_order_codes' => array_slice($allowed, -30)]);
                   }
 
+                  session(['last_customer_phone' => $normalizedPhone]);
+
                   $this->dispatch('cart-updated', totalItems: $cartService->getCart()['total_items']);
                   $this->redirectRoute('orders.show', ['order' => $order->order_code, 'token' => $order->access_token], navigate: true);
             } catch (RuntimeException $e) {
@@ -111,14 +236,18 @@ class Checkout extends Component
             }
       }
 
-      private function validateCheckoutInput(CartService $cartService, PickupSlotService $slotService): bool
-      {
+      private function validateCheckoutInput(
+            CartService $cartService,
+            PickupSlotService $slotService,
+            ReverseOtpService $otpService,
+            WhatsAppGatewayService $waGateway
+      ): bool {
             $slotInfo = $slotService->getAvailableSlots();
 
             try {
                   $this->validate([
                         'customer_name' => ['required', 'string', 'min:2', 'max:100'],
-                        'customer_phone' => ['required', 'string', 'min:10', 'max:16', 'regex:/^(\+62|62|0)8[0-9]{8,12}$/'],
+                        'customer_phone' => ['required', 'string', 'min:10', 'max:16', 'regex:/^(\+62|62|0)8[1-9][0-9]{7,11}$/'],
                         'pickup_time_slot' => ['required', 'string', Rule::in($slotInfo['slots'])],
                         'payment_method' => ['required', 'in:cod,transfer,qris'],
                         'notes' => ['nullable', 'string', 'max:300'],
@@ -140,11 +269,17 @@ class Checkout extends Component
                   throw $e;
             }
 
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+            $this->isPhoneVerified = $otpService->isPhoneTrusted($this->customer_phone);
+
             $cart = $this->mode === 'express' ? $cartService->getExpressCart() : $cartService->getCart();
-            $availability = $this->getPaymentAvailability((float) ($cart['total_amount'] ?? 0));
+            $availability = $this->getPaymentAvailability((float) ($cart['total_amount'] ?? 0), $this->isPhoneVerified);
 
             if ($this->payment_method === 'cod' && ! $availability['can_cod']) {
-                  $this->dispatch('toast', message: 'Metode COD tidak tersedia untuk nominal belanja ini.', type: 'error');
+                  $msg = ! $this->isPhoneVerified && $this->waGatewayAvailable
+                        ? 'Nominal COD melebihi batas tamu. Verifikasi nomor WA atau pilih Transfer/QRIS.'
+                        : 'Metode COD tidak tersedia untuk nominal belanja ini.';
+                  $this->dispatch('toast', message: $msg, type: 'error');
                   return false;
             }
 
@@ -161,10 +296,18 @@ class Checkout extends Component
             return true;
       }
 
-      private function getPaymentAvailability(float $totalAmount): array
+      private function getPaymentAvailability(float $totalAmount, bool $isVerified = false): array
       {
             $setting = StoreSetting::current();
-            $maxCod = (float) $setting->max_cod_amount;
+            $storeMaxCod = (float) $setting->max_cod_amount;
+
+            // Jika gateway WA aktif dan nomor belum terverifikasi, terapkan batas COD tamu yang lebih aman
+            if ($this->waGatewayAvailable && ! $isVerified) {
+                  $guestCap = (float) config('whatsapp.unverified_max_cod_amount', 100000);
+                  $effectiveMaxCod = $storeMaxCod > 0 ? min($storeMaxCod, $guestCap) : $guestCap;
+            } else {
+                  $effectiveMaxCod = $storeMaxCod;
+            }
 
             $hasQris = PaymentAccount::where('type', 'qris')
                   ->where('is_active', true)
@@ -175,18 +318,25 @@ class Checkout extends Component
                   ->where('is_active', true)
                   ->exists();
 
-            $canCod = ($maxCod <= 0 || $totalAmount <= $maxCod);
+            $canCod = ($effectiveMaxCod <= 0 || $totalAmount <= $effectiveMaxCod);
 
             return [
                   'can_cod' => $canCod,
-                  'max_cod' => $maxCod,
+                  'max_cod' => $effectiveMaxCod,
                   'has_qris' => $hasQris,
                   'has_transfer' => $hasTransfer,
             ];
       }
 
-      public function render(CartService $cartService, PickupSlotService $slotService)
-      {
+      public function render(
+            CartService $cartService,
+            PickupSlotService $slotService,
+            WhatsAppGatewayService $waGateway,
+            ReverseOtpService $otpService
+      ) {
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+            $this->isPhoneVerified = $this->customer_phone !== '' && $otpService->isPhoneTrusted($this->customer_phone);
+
             $cart = $this->mode === 'express'
                   ? $cartService->getExpressCart()
                   : $cartService->getCart();
@@ -195,7 +345,7 @@ class Checkout extends Component
                   $this->cartWarnings = array_unique(array_merge($this->cartWarnings, $cart['warnings']));
             }
 
-            $availability = $this->getPaymentAvailability((float) $cart['total_amount']);
+            $availability = $this->getPaymentAvailability((float) $cart['total_amount'], $this->isPhoneVerified);
 
             if (! $availability['can_cod'] && $this->payment_method === 'cod') {
                   $this->payment_method = $availability['has_qris']
