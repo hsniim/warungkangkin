@@ -19,6 +19,22 @@ use App\Livewire\Storefront;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\PaymentProofController;
+use App\Http\Controllers\WhatsAppResumeController;
+use App\Http\Controllers\WhatsAppWebhookController;
+
+Route::get('/pesanan/{order:order_code}/bukti-bayar', [PaymentProofController::class, 'show'])
+      ->name('orders.payment-proof');
+
+Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])
+      ->name('webhooks.whatsapp.verify');
+Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'handle'])
+      ->middleware('throttle:60,1')
+      ->name('webhooks.whatsapp.handle');
+
+Route::get('/verifikasi-wa/lanjut/{ticket}', WhatsAppResumeController::class)
+      ->middleware(['signed', 'throttle:20,1'])
+      ->name('wa.verify.resume');
 
 // Halaman Pelanggan
 Route::get('/', Storefront::class)->name('home');
