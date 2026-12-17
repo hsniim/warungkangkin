@@ -126,7 +126,7 @@ class WarungProductionHardeningTest extends TestCase
             'order_status' => 'confirmed',
             'total_amount' => 30000,
         ]);
-        $order->forceFill(['created_at' => now('Asia/Jakarta')->subHours(5)])->save();
+        $order->forceFill(['created_at' => now('Asia/Jakarta')->subDays(2)])->save();
 
         $order->items()->create([
             'product_id' => $product->id,

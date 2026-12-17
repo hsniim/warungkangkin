@@ -8,16 +8,21 @@
 ```sh
 git clone https://github.com/hsniim/warungkangkin.git /var/www/warungkangkin && cd /var/www/warungkangkin
 composer install --no-dev --optimize-autoloader
-cp .env.production.example .env      # lalu isi semua nilai GANTI
+cp .env.production.example .env      # lalu isi semua nilai GANTI (termasuk ADMIN_PHONE dan ADMIN_PASSWORD)
 php artisan key:generate --force
 php artisan migrate --force
-php artisan db:seed --force          # HANYA pertama kali; ganti password admin awal segera
+php artisan db:seed --force          # produksi: HANYA membuat admin dari ADMIN_PHONE/ADMIN_PASSWORD (tanpa data contoh)
 php artisan warung:move-proofs       # pindahkan bukti bayar lama ke penyimpanan privat
 php artisan storage:link
 npm ci && npm run build
 php artisan optimize                 # config, route, view, event cache
 sudo chown -R www-data:www-data storage bootstrap/cache
 ```
+
+Setelah seeding, **hapus `ADMIN_PASSWORD` dari `.env`** lalu jalankan `php artisan config:clear && php artisan optimize`.
+Seeder aman diulang (tidak menimpa akun yang sudah ada). Data contoh (`DemoSeeder`) hanya untuk lokal dan menolak berjalan di produksi.
+Bila server pernah di-seed dengan versi lama, hapus akun contoh: `php artisan tinker --execute="App\\Models\\User::whereIn('phone',['081234567890','089876543210'])->delete(); App\\Models\\PaymentAccount::where('account_number','1234567890')->delete();"`
+(pastikan admin baru Anda sudah dibuat dan bisa login sebelum menghapus.) Lalu isi rekening/QRIS asli lewat panel admin.
 
 ## 3. Proses latar (wajib)
 - Cron: `* * * * * cd /var/www/warungkangkin && php artisan schedule:run >> /dev/null 2>&1`

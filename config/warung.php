@@ -15,4 +15,12 @@ return [
       // Pesanan COD yang tidak diambil: jumlah strike dalam jendela hari sebelum COD dinonaktifkan untuk nomor itu
       'noshow_strike_limit' => (int) env('NOSHOW_STRIKE_LIMIT', 2),
       'noshow_window_days' => (int) env('NOSHOW_WINDOW_DAYS', 60),
+
+      // Akun admin pertama (dibaca AdminSeeder; hapus ADMIN_PASSWORD dari .env setelah seeding)
+      'admin' => [
+            'name' => env('ADMIN_NAME', 'Admin Warung Kangkin'),
+            'phone' => env('ADMIN_PHONE', ''),
+            'email' => env('ADMIN_EMAIL', ''),
+            'password' => env('ADMIN_PASSWORD', ''),
+      ],
 ];
