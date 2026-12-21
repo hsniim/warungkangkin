@@ -54,6 +54,15 @@ class OrderService
                   ->exists();
 
             $maxActiveAllowed = $hasCompletedBefore ? 3 : 2;
+
+            // Nomor yang belum terverifikasi (saat gateway WA aktif) dibatasi jumlah pesanan aktifnya
+            $gateway = app(\App\Services\WhatsAppGatewayService::class);
+            if ($gateway->isAvailable() && ! app(\App\Services\ReverseOtpService::class)->isPhoneTrusted($normalizedPhone)) {
+                  $maxActiveAllowed = min($maxActiveAllowed, max(1, (int) config('whatsapp.unverified_max_active_orders', 1)));
+                  if ($activeOrdersCount >= $maxActiveAllowed) {
+                        throw new RuntimeException('Nomor ini sudah punya pesanan aktif. Verifikasi nomor WhatsApp untuk memesan lebih dari satu, atau selesaikan pesanan sebelumnya.');
+                  }
+            }
             if ($activeOrdersCount >= $maxActiveAllowed) {
                   throw new RuntimeException(
                         "Nomor WhatsApp ini masih memiliki {$activeOrdersCount} pesanan aktif yang belum diambil. Selesaikan pesanan sebelumnya terlebih dahulu."
@@ -72,6 +81,9 @@ class OrderService
             // 5. Cek batas maksimal pembayaran COD
             $setting = StoreSetting::current();
             $maxCod = (float) $setting->max_cod_amount;
+            if ($data['payment_method'] === 'cod' && $this->isCodBlockedByNoShow($normalizedPhone)) {
+                  throw new RuntimeException('Bayar di warung sementara tidak tersedia untuk nomor ini karena pesanan sebelumnya tidak diambil. Silakan pilih QRIS atau Transfer Bank.');
+            }
             if ($data['payment_method'] === 'cod' && $maxCod > 0 && $cart['total_amount'] > $maxCod) {
                   $formattedMax = number_format($maxCod, 0, ',', '.');
                   throw new RuntimeException(
@@ -239,6 +251,23 @@ class OrderService
             if (Cache::add('expired_orders_throttle', true, 120)) {
                   $this->cancelExpiredOrders();
             }
+      }
+
+      /**
+       * COD dinonaktifkan sementara untuk nomor yang sudah beberapa kali tidak mengambil pesanan COD
+       * (berlaku juga untuk tamu: dihitung per nomor, bukan per akun).
+       */
+      public function isCodBlockedByNoShow(string $normalizedPhone): bool
+      {
+            $limit = (int) config('warung.noshow_strike_limit', 2);
+            if ($limit <= 0 || $normalizedPhone === '') {
+                  return false;
+            }
+
+            return Order::where('customer_phone', $normalizedPhone)
+                  ->where('cancellation_reason', 'cod_no_show')
+                  ->where('updated_at', '>=', now()->subDays((int) config('warung.noshow_window_days', 60)))
+                  ->count() >= $limit;
       }
 
       public function normalizePhone(string $phone): string

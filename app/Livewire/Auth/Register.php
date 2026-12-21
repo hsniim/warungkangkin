@@ -2,15 +2,21 @@
 
 namespace App\Livewire\Auth;
 
+use App\Livewire\Concerns\WithPhoneVerification;
 use App\Models\User;
 use App\Services\OrderService;
+use App\Services\ReverseOtpService;
+use App\Services\WhatsAppGatewayService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 class Register extends Component
 {
+      use WithPhoneVerification;
+
       #[Url(except: '')]
       public string $redirect = '';
 
@@ -20,15 +26,47 @@ class Register extends Component
       public string $password = '';
       public string $password_confirmation = '';
 
-      public function mount(): void
+      public bool $phoneVerified = false;
+
+      protected function verificationPurpose(): string
       {
+            return 'register';
+      }
+
+      protected function afterPhoneVerified(string $localPhone): void
+      {
+            $this->phone = $localPhone;
+            $this->phoneVerified = true;
+      }
+
+      public function updatedPhone(): void
+      {
+            $this->phoneVerified = false;
+      }
+
+      public function mount(WhatsAppGatewayService $waGateway): void
+      {
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+
             if (Auth::check()) {
                   $this->redirectAfterAuth();
             }
       }
 
-      public function register(OrderService $orderService): void
+      public function register(OrderService $orderService, ReverseOtpService $otpService, WhatsAppGatewayService $waGateway): void
       {
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+
+            // Batasi pendaftaran massal dari satu alamat IP
+            $rateKey = 'register:' . request()->ip();
+            $maxAttempts = max(1, (int) config('warung.register_max_attempts_per_hour', 10));
+            if (RateLimiter::tooManyAttempts($rateKey, $maxAttempts)) {
+                  $minutes = (int) ceil(RateLimiter::availableIn($rateKey) / 60);
+                  $this->addError('phone', "Terlalu banyak percobaan daftar. Coba lagi sekitar {$minutes} menit lagi.");
+                  return;
+            }
+            RateLimiter::hit($rateKey, 3600);
+
             $this->validate([
                   'name' => ['required', 'string', 'min:2', 'max:100'],
                   'phone' => ['required', 'string', 'min:10', 'max:16'],
@@ -52,6 +90,13 @@ class Register extends Component
                   return;
             }
 
+            // Saat layanan verifikasi aktif, nomor wajib dibuktikan milik pendaftar (mencegah mengaku nomor orang lain)
+            $isVerified = $otpService->isPhoneTrusted($normalizedPhone);
+            if ($this->waGatewayAvailable && ! $isVerified) {
+                  $this->addError('phone', 'Verifikasi nomor WhatsApp dulu lewat tombol di bawah isian nomor.');
+                  return;
+            }
+
             if (User::where('phone', $normalizedPhone)->exists()) {
                   $this->addError('phone', 'Nomor WhatsApp ini sudah terdaftar. Silakan langsung masuk.');
                   return;
@@ -63,6 +108,7 @@ class Register extends Component
             $user->email = trim($this->email) !== '' ? strtolower(trim($this->email)) : null;
             $user->password = Hash::make($this->password);
             $user->role = 'customer';
+            $user->phone_verified_at = $isVerified ? now() : null;
             $user->save();
 
             Auth::login($user, true);

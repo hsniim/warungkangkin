@@ -80,14 +80,14 @@ class OrderDetail extends Component
                         return;
                   }
 
-                  if ($freshOrder->payment_proof_path) {
-                        Storage::disk('public')->delete($freshOrder->payment_proof_path);
-                  }
+                  $freshOrder->deleteProofFile();
 
-                  $path = $imageOptimizer->storeOptimized($this->paymentProof, 'payment-proofs', 1280, 78);
+                  // Bukti bayar bersifat pribadi: simpan di disk privat, disajikan lewat route berizin
+                  $path = $imageOptimizer->storeOptimized($this->paymentProof, 'payment-proofs', 1280, 78, 'local');
 
                   $freshOrder->update([
                         'payment_proof_path' => $path,
+                        'payment_proof_disk' => 'local',
                         'payment_status' => 'waiting_verification',
                   ]);
 

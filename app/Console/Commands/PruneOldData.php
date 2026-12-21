@@ -22,8 +22,8 @@ class PruneOldData extends Command
 
         $deletedFiles = 0;
         foreach ($cancelledOrdersWithProof as $order) {
-            if ($order->payment_proof_path && Storage::disk('public')->exists($order->payment_proof_path)) {
-                Storage::disk('public')->delete($order->payment_proof_path);
+            if ($order->proofDisk()) {
+                $order->deleteProofFile();
                 $deletedFiles++;
             }
             $order->update(['payment_proof_path' => null]);

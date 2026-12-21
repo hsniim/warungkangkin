@@ -4,14 +4,30 @@ namespace App\Livewire;
 
 use App\Models\Order;
 use App\Models\Review;
+use App\Livewire\Concerns\WithPhoneVerification;
 use App\Services\OrderService;
+use App\Services\ReverseOtpService;
+use App\Services\WhatsAppGatewayService;
+use App\Support\PhoneNormalizer;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Component;
 
 class OrderHistory extends Component
 {
+      use WithPhoneVerification;
+
       public string $phone = '';
+
+      protected function verificationPurpose(): string
+      {
+            return 'orders';
+      }
+
+      protected function afterPhoneVerified(string $localPhone): void
+      {
+            $this->phone = $localPhone;
+      }
 
       public function mount(): void
       {
@@ -38,8 +54,10 @@ class OrderHistory extends Component
             }
       }
 
-      public function render(OrderService $orderService)
+      public function render(OrderService $orderService, ReverseOtpService $otpService, WhatsAppGatewayService $waGateway)
       {
+            $this->waGatewayAvailable = $waGateway->isAvailable();
+            $needsVerification = false;
             $user = Auth::user();
             $normalizedPhone = trim($this->phone) !== '' ? $orderService->normalizePhone($this->phone) : '';
 
@@ -49,19 +67,24 @@ class OrderHistory extends Component
                   $orders = Order::with('items')
                         ->where(function ($q) use ($user) {
                               $q->where('user_id', $user->id);
-                              if ($user->phone) {
-                                    $q->orWhere('customer_phone', $user->phone);
+                              // Pesanan lama berdasarkan nomor hanya ditautkan bila nomor akun sudah terbukti milik pemilik akun
+                              if ($user->phone && $user->phone_verified_at !== null) {
+                                    $q->orWhereIn('customer_phone', PhoneNormalizer::variants(PhoneNormalizer::toLocal($user->phone)));
                               }
                         })
                         ->latest()
                         ->limit(30)
                         ->get();
             } elseif ($normalizedPhone !== '' && preg_match('/^08[0-9]{8,12}$/', $normalizedPhone)) {
-                  $orders = Order::with('items')
-                        ->where('customer_phone', $normalizedPhone)
-                        ->latest()
-                        ->limit(30)
-                        ->get();
+                  $query = Order::with('items')->where('customer_phone', $normalizedPhone);
+
+                  // Tanpa bukti kepemilikan nomor, hanya pesanan yang dibuat/dibuka di perangkat ini yang tampil
+                  if (! $otpService->isPhoneTrusted($normalizedPhone)) {
+                        $query->whereIn('order_code', (array) session('allowed_order_codes', []));
+                        $needsVerification = true;
+                  }
+
+                  $orders = $query->latest()->limit(30)->get();
             }
 
             if ($orders->isNotEmpty()) {
@@ -83,6 +106,7 @@ class OrderHistory extends Component
             return view('livewire.order-history', [
                   'orders' => $orders,
                   'normalizedPhone' => $normalizedPhone,
+                  'needsVerification' => $needsVerification,
                   'reviewedCountsByOrder' => $reviewedCountsByOrder,
             ]);
       }

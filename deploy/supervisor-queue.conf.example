@@ -1,0 +1,12 @@
+; Salin ke /etc/supervisor/conf.d/warung-queue.conf lalu: supervisorctl reread && supervisorctl update
+; Worker antrean dibutuhkan untuk balasan WhatsApp (tautan "lanjut belanja").
+[program:warung-queue]
+process_name=%(program_name)s_%(process_num)02d
+command=php /var/www/warungkangkin/artisan queue:work redis --sleep=3 --tries=2 --max-time=3600
+autostart=true
+autorestart=true
+user=www-data
+numprocs=1
+redirect_stderr=true
+stdout_logfile=/var/log/warung-queue.log
+stopwaitsecs=3600

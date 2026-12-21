@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class Order extends Model
@@ -77,5 +78,29 @@ class Order extends Model
         }
 
         return false;
+    }
+
+    /** Disk tempat file bukti bayar benar-benar berada (null bila tidak ada). */
+    public function proofDisk(): ?string
+    {
+        $path = ltrim((string) $this->payment_proof_path, '/');
+        if ($path === '' || str_contains($path, '..')) {
+            return null;
+        }
+
+        foreach (array_unique([$this->payment_proof_disk ?: 'local', 'local', 'public']) as $disk) {
+            if (Storage::disk($disk)->exists($path)) {
+                return $disk;
+            }
+        }
+
+        return null;
+    }
+
+    public function deleteProofFile(): void
+    {
+        if ($disk = $this->proofDisk()) {
+            Storage::disk($disk)->delete(ltrim((string) $this->payment_proof_path, '/'));
+        }
     }
 }

@@ -176,8 +176,9 @@ class WhatsAppGatewayService
 
             if ($driver === 'cloud_api') {
                   $appSecret = (string) config('whatsapp.cloud_api.app_secret', '');
+                  // Gagal-tertutup: tanpa secret, webhook tidak boleh dipercaya
                   if ($appSecret === '') {
-                        return true;
+                        return false;
                   }
 
                   $signatureHeader = (string) $request->header('X-Hub-Signature-256', '');
@@ -189,7 +190,7 @@ class WhatsAppGatewayService
             if ($driver === 'waha') {
                   $secret = (string) config('whatsapp.waha.webhook_secret', '');
                   if ($secret === '') {
-                        return true;
+                        return false;
                   }
 
                   return hash_equals($secret, (string) $request->header('X-Webhook-Secret', ''));

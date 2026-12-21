@@ -81,7 +81,7 @@ class SalesReport extends Component
                               $this->sanitizeCsvCell($itemsText),
                               $this->sanitizeCsvCell($order->notes ?? '-'),
                               (int) $order->total_amount,
-                              $order->payment_proof_path ? url('/storage/' . ltrim($order->payment_proof_path, '/')) : 'Tunai / Tanpa Lampiran',
+                              $order->payment_proof_path ? route('orders.payment-proof', ['order' => $order->order_code]) : 'Tunai / Tanpa Lampiran',
                         ]);
                   }
 

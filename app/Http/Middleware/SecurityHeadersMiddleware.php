@@ -18,6 +18,11 @@ class SecurityHeadersMiddleware
             $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
             $response->headers->set('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
 
+            // HSTS hanya bila diakses lewat HTTPS di produksi (jangan aktif di localhost / HTTP)
+            if ($request->isSecure() && app()->isProduction()) {
+                  $response->headers->set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+            }
+
             if (! $response->headers->has('Content-Security-Policy-Report-Only')) {
                   $csp = implode('; ', [
                         "default-src 'self'",
