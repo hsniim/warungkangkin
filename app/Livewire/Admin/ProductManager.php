@@ -34,6 +34,7 @@ class ProductManager extends Component
     public ?int $category_id = null;
     public string $name = '';
     public string $description = '';
+    public string $search_keywords = '';
     public string $base_unit = 'pcs';
     public int|string $stock_qty = 0;
     public int|string $min_stock_alert = 5;
@@ -151,6 +152,7 @@ class ProductManager extends Component
         $this->category_id = $product->category_id;
         $this->name = $product->name;
         $this->description = $product->description ?? '';
+        $this->search_keywords = $product->search_keywords ?? '';
         $this->base_unit = $product->base_unit;
         $this->stock_qty = $product->stock_qty;
         $this->correctedStockQty = $product->stock_qty;
@@ -247,6 +249,7 @@ class ProductManager extends Component
             'category_id' => ['required', 'exists:categories,id'],
             'name' => ['required', 'string', 'min:2', 'max:150'],
             'description' => ['nullable', 'string', 'max:500'],
+            'search_keywords' => ['nullable', 'string', 'max:255'],
             'base_unit' => ['required', 'string', 'max:30'],
             'min_stock_alert' => ['required', 'integer', 'min:0'],
             'photo' => ['nullable', 'image', 'max:2048'],
@@ -306,6 +309,7 @@ class ProductManager extends Component
                     'name' => trim($this->name),
                     'slug' => $slug,
                     'description' => trim($this->description) !== '' ? trim($this->description) : null,
+                    'search_keywords' => $this->normalizedKeywords(),
                     'image_path' => $imagePath,
                     'base_unit' => strtolower(trim($this->base_unit)),
                     'stock_qty' => $initialStock,
@@ -326,6 +330,7 @@ class ProductManager extends Component
                     'name' => trim($this->name),
                     'slug' => $slug,
                     'description' => trim($this->description) !== '' ? trim($this->description) : null,
+                    'search_keywords' => $this->normalizedKeywords(),
                     'image_path' => $imagePath,
                     'stock_qty' => $newStock,
                     'min_stock_alert' => (int) $this->min_stock_alert,
@@ -371,6 +376,9 @@ class ProductManager extends Component
             ]);
         });
 
+        \Illuminate\Support\Facades\Cache::forget('hemat_product_ids');
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\HomeHighlightService::CACHE_KEY);
+
         $msg = $this->editingProductId ? 'Perubahan produk berhasil disimpan.' : 'Produk baru berhasil ditambahkan.';
         $this->showProductModal = false;
         $this->resetProductForm();
@@ -382,6 +390,8 @@ class ProductManager extends Component
         $product = Product::findOrFail($productId);
         $wasActive = (bool) $product->is_active;
         $product->update(['is_active' => ! $wasActive]);
+        \Illuminate\Support\Facades\Cache::forget(\App\Services\HomeHighlightService::CACHE_KEY);
+        \Illuminate\Support\Facades\Cache::forget('hemat_product_ids');
         \App\Models\AdminAuditLog::record('product.visibility_changed', $product, ['is_active' => $wasActive], ['is_active' => ! $wasActive]);
 
         $status = $product->is_active ? 'ditampilkan di katalog' : 'disembunyikan dari katalog';
@@ -499,6 +509,7 @@ class ProductManager extends Component
         }
 
         Cache::forget('active_categories');
+        Cache::forget(\App\Services\HomeHighlightService::CACHE_KEY);
 
         $this->resetCategoryForm();
         $this->dispatch('toast', message: $message, type: 'success');
@@ -533,6 +544,7 @@ class ProductManager extends Component
         });
 
         Cache::forget('active_categories');
+        Cache::forget(\App\Services\HomeHighlightService::CACHE_KEY);
 
         if ($this->categoryFilter === (string) $category->id) {
             $this->categoryFilter = '';
@@ -547,6 +559,14 @@ class ProductManager extends Component
         $this->dispatch('toast', message: "Kategori {$category->name} dihapus.", type: 'success');
     }
 
+    /** Rapikan alias pencarian: spasi ganda dibuang, kosong menjadi null. */
+    private function normalizedKeywords(): ?string
+    {
+        $clean = trim((string) preg_replace('/\s+/u', ' ', $this->search_keywords));
+
+        return $clean !== '' ? $clean : null;
+    }
+
     private function resetProductForm(): void
     {
         $this->reset([
@@ -554,6 +574,7 @@ class ProductManager extends Component
             'category_id',
             'name',
             'description',
+            'search_keywords',
             'photo',
             'existingImagePath',
             'removeExistingPhoto',

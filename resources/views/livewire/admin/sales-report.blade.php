@@ -7,15 +7,23 @@
 <div class="space-y-3">
     {{-- Filter --}}
     <div class="space-y-2 lg:flex lg:flex-wrap lg:items-center lg:gap-3 lg:space-y-0">
-        <div class="no-scrollbar flex gap-2 overflow-x-auto">
-            @foreach (['today' => 'Hari ini', '7days' => '7 hari', '30days' => '30 hari', 'all' => 'Semua waktu'] as $key => $label)
-                <button type="button" wire:click="$set('period', '{{ $key }}')" class="shop-chip {{ $period === $key ? 'shop-chip-active' : '' }}">{{ $label }}</button>
-            @endforeach
-        </div>
-        <div class="no-scrollbar flex gap-2 overflow-x-auto">
-            @foreach (['all' => 'Semua metode'] + $payLabels as $key => $label)
-                <button type="button" wire:click="$set('paymentFilter', '{{ $key }}')" class="shop-chip {{ $paymentFilter === $key ? 'shop-chip-active' : '' }}">{{ $label }}</button>
-            @endforeach
+        @php
+            $periodOptions = collect(['today' => 'Hari ini', '7days' => '7 hari', '30days' => '30 hari', 'all' => 'Semua waktu'])->map(fn ($label, $key) => [
+                'label' => $label,
+                'click' => "\$wire.\$set('period', '" . $key . "')",
+                'active' => $period === $key,
+                'default' => $key === 'today',
+            ])->values();
+            $payOptions = collect(['all' => 'Semua metode'] + $payLabels)->map(fn ($label, $key) => [
+                'label' => $label,
+                'click' => "\$wire.\$set('paymentFilter', '" . $key . "')",
+                'active' => $paymentFilter === (string) $key,
+                'default' => $key === 'all',
+            ])->values();
+        @endphp
+        <div class="flex flex-wrap items-center gap-2">
+            <x-shop.dropdown label="Periode" title="Periode laporan" :options="$periodOptions" />
+            <x-shop.dropdown label="Pembayaran" title="Metode pembayaran" :options="$payOptions" />
         </div>
         <button type="button" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv" class="shop-btn shop-btn-primary !hidden lg:!ml-auto lg:!inline-flex">
             <x-shop.icon name="download" class="size-4" /> Unduh CSV
