@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -9,11 +10,20 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Product extends Model
 {
+    /**
+     * Harga yang tampil di kartu = harga satuan bawaan; bila tidak ada, satuan termurah.
+     * Dipakai untuk urutan dan filter harga (tabel `products` harus bernama `products` dalam query).
+     */
+    public const LIST_PRICE_SQL = '(COALESCE('
+        . '(SELECT pu.price FROM product_units pu WHERE pu.product_id = products.id AND pu.is_default = 1 LIMIT 1), '
+        . '(SELECT MIN(pu2.price) FROM product_units pu2 WHERE pu2.product_id = products.id)))';
+
     protected $fillable = [
         'category_id',
         'name',
         'slug',
         'description',
+        'search_keywords',
         'image_path',
         'base_unit',
         'stock_qty',
@@ -35,6 +45,29 @@ class Product extends Model
     public function getReviewsAvgRatingAttribute(): float
     {
         return (float) ($this->attributes['rating_avg'] ?? 0);
+    }
+
+    /**
+     * Pencarian toleran: setiap kata harus cocok dengan nama, alias (search_keywords), atau nama kategori.
+     * Karakter khusus LIKE (% dan _) di-escape agar diperlakukan sebagai teks biasa.
+     */
+    public function scopeMatchingSearch(Builder $query, string $text): Builder
+    {
+        $tokens = collect(preg_split('/\s+/u', trim($text), -1, PREG_SPLIT_NO_EMPTY) ?: [])
+            ->map(fn(string $token) => mb_substr($token, 0, 40))
+            ->take(6);
+
+        foreach ($tokens as $token) {
+            $like = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $token) . '%';
+
+            $query->where(function (Builder $q) use ($like) {
+                $q->whereRaw("products.name LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereRaw("products.search_keywords LIKE ? ESCAPE '!'", [$like])
+                    ->orWhereHas('category', fn(Builder $c) => $c->whereRaw("categories.name LIKE ? ESCAPE '!'", [$like]));
+            });
+        }
+
+        return $query;
     }
 
     public function category(): BelongsTo

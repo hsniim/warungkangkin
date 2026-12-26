@@ -36,7 +36,29 @@ class StoreSetting extends Model
             $this->attributes['is_open'] = ! (bool) $value;
       }
 
+      protected static function booted(): void
+      {
+            // Pengaturan yang baru disimpan harus terbaca segar oleh pemanggil berikutnya
+            static::saved(fn() => app()->forgetInstance(self::MEMO));
+      }
+
+      private const MEMO = 'current.store_setting';
+
+      /** Satu baris pengaturan toko, dibaca sekali per permintaan (layout, header, dan komponen memakainya bersamaan). */
       public static function current(): self
+      {
+            $app = app();
+            if ($app->bound(self::MEMO)) {
+                  return $app->make(self::MEMO);
+            }
+
+            $setting = static::loadOrCreate();
+            $app->instance(self::MEMO, $setting);
+
+            return $setting;
+      }
+
+      private static function loadOrCreate(): self
       {
             return static::firstOrCreate([], [
                   'store_name' => 'Warung Kangkin',

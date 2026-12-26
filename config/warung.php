@@ -23,4 +23,13 @@ return [
             'email' => env('ADMIN_EMAIL', ''),
             'password' => env('ADMIN_PASSWORD', ''),
       ],
+
+      // Chip "Pencarian Populer" di kolom cari halaman Produk (kosongkan untuk menyembunyikan)
+      'popular_searches' => ['telur', 'minyak', 'beras', 'mie', 'kopi', 'air mineral', 'gula'],
+
+      // Banner bergulir di Beranda: kelola dari panel admin (menu Banner). Daftar di bawah hanya cadangan
+      // yang dipakai bila tabel banner di database kosong. Taruh gambar di public/banners (lihat README di folder itu), lalu daftarkan:
+      //   ['image' => 'banners/promo-1.webp', 'alt' => 'Diskon beras', 'href' => '/produk?hemat=1', 'starts' => '2026-12-24', 'ends' => '2027-01-02']
+      // href (opsional): jalur internal diawali "/" atau alamat https. starts/ends (opsional): tanggal tayang. Maksimal 6.
+      'banners' => [],
 ];
