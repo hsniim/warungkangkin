@@ -156,6 +156,19 @@
         @apply inline-flex shrink-0 items-center gap-1.5 rounded-full border border-base-300 bg-base-100 px-3.5 h-9 text-[13px] font-semibold transition cursor-pointer;
     }
 
+    /* Tombol hapus (X) pada kolom cari: satu gaya untuk semua halaman, sama dengan ikon X Warung Kangkin */
+    input[type='search']::-webkit-search-cancel-button {
+        -webkit-appearance: none;
+        appearance: none;
+        height: 1.125rem;
+        width: 1.125rem;
+        margin-left: 0.25rem;
+        cursor: pointer;
+        background-color: color-mix(in oklab, currentColor 55%, transparent);
+        -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+        mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6 6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+    }
+
     .shop-chip-active {
         @apply border-accent bg-accent/10 text-primary;
     }
@@ -212,7 +225,7 @@
 @layer components {
     /* Notifikasi: di ponsel menimpa bilah judul (bukan tombol isi halaman), di desktop di kanan bawah */
     .toast-wrap {
-        @apply pointer-events-none fixed inset-x-0 z-[60] flex justify-center px-2.5 lg:inset-x-auto lg:right-6 lg:px-0;
+        @apply pointer-events-none fixed inset-x-0 z-[80] flex justify-center px-2.5 lg:inset-x-auto lg:right-6 lg:px-0;
         top: max(0.5rem, env(safe-area-inset-top));
     }
 
@@ -250,11 +263,6 @@
     to {
         transform: scaleX(0);
     }
-}
-
-/* Bar keranjang melayang hanya muncul di beranda */
-body:not([data-page='home']) .cart-bar {
-    display: none;
 }
 
 @keyframes fade-in {
@@ -357,6 +365,21 @@ body:not([data-page='home']) .cart-bar {
     margin: -0.75rem -0.75rem 0;
     padding: 0.75rem;
     background: var(--color-base-200);
+}
+
+/*
+ * Skala lapisan: 30 bilah menempel dan navigasi bawah, 45 bilah yang sedang membuka dropdown,
+ * 50 lembar/modal, 60 dialog konfirmasi, 70 pembesar foto, 80 notifikasi, 90 banner koneksi.
+ * Bilah menempel (sticky) membentuk konteks tumpukan sendiri, jadi dropdown di dalamnya ikut terjebak
+ * di bawah navigasi bawah; angkat bilah itu selama dropdown-nya terbuka.
+ */
+.sticky:has([aria-haspopup='listbox'][aria-expanded='true']) {
+    z-index: 45;
+}
+
+/* Toolbar membentuk konteks tumpukan sendiri; saat dropdown filter terbuka, angkat di atas navigasi bawah */
+.admin-toolbar:has([aria-expanded='true']) {
+    z-index: 45;
 }
 
 @media (min-width: 40rem) {

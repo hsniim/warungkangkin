@@ -17,14 +17,21 @@
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Cari nama produk" class="min-w-0 flex-1 bg-transparent text-base outline-none">
         </label>
 
-        <div class="no-scrollbar flex gap-2 overflow-x-auto lg:flex-wrap">
-            <button type="button" wire:click="$toggle('onlyLowStock')" aria-pressed="{{ $onlyLowStock ? 'true' : 'false' }}" class="shop-chip {{ $onlyLowStock ? '!border-warning bg-warning/20 text-warning-content' : '' }}">
-                <x-shop.icon name="alert" class="size-4" /> Stok menipis {{ $lowStockCount }}
-            </button>
-            <button type="button" wire:click="$set('categoryFilter', '')" class="shop-chip {{ $categoryFilter === '' ? 'shop-chip-active' : '' }}">Semua</button>
-            @foreach ($categories as $cat)
-                <button type="button" wire:key="f-cat-{{ $cat->id }}" wire:click="$set('categoryFilter', '{{ $cat->id }}')" class="shop-chip {{ $categoryFilter == $cat->id ? 'shop-chip-active' : '' }}">{{ $cat->icon }} {{ $cat->name }}</button>
-            @endforeach
+        @php
+            $catOptions = collect([['label' => 'Semua kategori', 'click' => "\$wire.\$set('categoryFilter', '')", 'active' => $categoryFilter === '', 'default' => true]])
+                ->concat($categories->map(fn ($cat) => [
+                    'label' => trim($cat->icon . ' ' . $cat->name),
+                    'click' => "\$wire.\$set('categoryFilter', '" . $cat->id . "')",
+                    'active' => (string) $categoryFilter === (string) $cat->id,
+                ]));
+            $stockOptions = collect([
+                ['label' => 'Semua stok', 'click' => "\$wire.\$set('onlyLowStock', false)", 'active' => ! $onlyLowStock, 'default' => true],
+                ['label' => 'Stok menipis (' . $lowStockCount . ')', 'click' => "\$wire.\$set('onlyLowStock', true)", 'active' => (bool) $onlyLowStock],
+            ]);
+        @endphp
+        <div class="flex flex-wrap items-center gap-2">
+            <x-shop.dropdown label="Kategori" title="Kategori produk" :options="$catOptions" />
+            <x-shop.dropdown label="Stok" title="Kondisi stok" :options="$stockOptions" />
         </div>
     </div>
 
@@ -196,11 +203,13 @@
 
                         <div>
                             <label class="shop-label">Kategori *</label>
-                            <select wire:model="category_id" class="shop-input">
-                                @foreach ($categories as $cat)
-                                    <option value="{{ $cat->id }}">{{ $cat->icon }} {{ $cat->name }}</option>
-                                @endforeach
-                            </select>
+                            <x-shop.select
+                                model="category_id"
+                                :value="$category_id"
+                                title="Pilih kategori"
+                                placeholder="Pilih kategori"
+                                :options="$categories->map(fn ($cat) => ['value' => $cat->id, 'label' => trim($cat->icon . ' ' . $cat->name)])->values()"
+                            />
                         </div>
 
                         {{-- Pilihan Tipe Barang (Hanya saat Tambah Baru, terkunci saat Edit) --}}
@@ -269,6 +278,19 @@
                                 placeholder="Tulis keterangan kualitas barang, ukuran kemasan, atau catatan untuk pembeli..."
                                 class="shop-input"
                             ></textarea>
+                        </div>
+
+                        <div>
+                            <label class="shop-label">Kata Kunci / Alias Pencarian (Opsional)</label>
+                            <input
+                                type="text"
+                                wire:model="search_keywords"
+                                maxlength="255"
+                                placeholder="indomi, mie instan, odol, micin, aqua gelas"
+                                class="shop-input"
+                            >
+                            <p class="mt-1 text-xs text-base-content/55">Istilah sehari-hari yang sering diketik pembeli, pisahkan dengan koma. Pembeli yang mengetik kata ini akan menemukan produknya.</p>
+                            @error('search_keywords') <p class="shop-error">{{ $message }}</p> @enderror
                         </div>
 
                         {{-- Foto Produk dengan Kompresi Otomatis --}}
@@ -449,16 +471,14 @@
                                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <div>
                                         <label class="shop-label">Satuan Input Stok</label>
-                                        <select wire:model.live="initialStockUnitIndex" class="shop-input">
-                                            <option value="base">Satuan Dasar ({{ $base_unit ?: 'unit' }})</option>
-                                            @foreach ($units as $idx => $uOpt)
-                                                @if (!empty($uOpt['unit_name']))
-                                                    <option value="{{ $idx }}">
-                                                        {{ $uOpt['unit_name'] }} ({{ number_format((int)($uOpt['conversion_qty'] ?? 1), 0, ',', '.') }} {{ $base_unit }})
-                                                    </option>
-                                                @endif
-                                            @endforeach
-                                        </select>
+                                        @php
+                                            $stockUnitOptions = collect([['value' => 'base', 'label' => 'Satuan Dasar (' . ($base_unit ?: 'unit') . ')']])
+                                                ->concat(collect($units)->filter(fn ($u) => ! empty($u['unit_name']))->map(fn ($u, $idx) => [
+                                                    'value' => (string) $idx,
+                                                    'label' => $u['unit_name'] . ' (' . number_format((int) ($u['conversion_qty'] ?? 1), 0, ',', '.') . ' ' . $base_unit . ')',
+                                                ])->values());
+                                        @endphp
+                                        <x-shop.select model="initialStockUnitIndex" :value="$initialStockUnitIndex" :live="true" title="Satuan input stok" placeholder="Pilih satuan" :options="$stockUnitOptions" />
                                     </div>
 
                                     <div>
@@ -709,12 +729,15 @@
                                     <p class="mt-1 text-xs text-base-content/65">Kategori ini masih berisi produk dan belum ada kategori lain untuk menampungnya. Tambahkan kategori lain dulu.</p>
                                 @elseif ($cat->products_count > 0)
                                     <label for="moveTo" class="mt-2 block text-xs text-base-content/65">{{ $cat->products_count }} produk di dalamnya dipindahkan ke:</label>
-                                    <select id="moveTo" wire:model="moveToCategoryId" class="shop-input mt-1">
-                                        <option value="">Pilih kategori tujuan</option>
-                                        @foreach ($categories->where('id', '!=', $cat->id) as $target)
-                                            <option value="{{ $target->id }}">{{ $target->icon }} {{ $target->name }}</option>
-                                        @endforeach
-                                    </select>
+                                    <x-shop.select
+                                        class="mt-1"
+                                        id="moveTo"
+                                        model="moveToCategoryId"
+                                        :value="$moveToCategoryId"
+                                        title="Kategori tujuan"
+                                        placeholder="Pilih kategori tujuan"
+                                        :options="$categories->where('id', '!=', $cat->id)->map(fn ($target) => ['value' => $target->id, 'label' => trim($target->icon . ' ' . $target->name)])->values()"
+                                    />
                                     @error('moveToCategoryId') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                                 @endif
 

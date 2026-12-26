@@ -1,7 +1,7 @@
 {{-- Pembesar foto, satu untuk seluruh sistem. Buka dengan atribut data-zoom pada tombol berisi foto --}}
 <template x-data x-if="$store.photo.src">
     <div
-        class="sheet !z-[66]"
+        class="sheet !z-[70]"
         role="dialog"
         aria-modal="true"
         x-bind:aria-label="$store.photo.title"

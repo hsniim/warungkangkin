@@ -80,7 +80,7 @@ class OrderHistory extends Component
 
                   // Tanpa bukti kepemilikan nomor, hanya pesanan yang dibuat/dibuka di perangkat ini yang tampil
                   if (! $otpService->isPhoneTrusted($normalizedPhone)) {
-                        $query->whereIn('order_code', (array) session('allowed_order_codes', []));
+                        $query->whereIn('order_code', app(\App\Services\ActiveOrderService::class)->deviceCodes());
                         $needsVerification = true;
                   }
 
@@ -89,7 +89,7 @@ class OrderHistory extends Component
 
             if ($orders->isNotEmpty()) {
                   $allowed = array_unique(array_merge(
-                        session('allowed_order_codes', []),
+                        (array) session('allowed_order_codes', []),
                         $orders->pluck('order_code')->toArray()
                   ));
                   session(['allowed_order_codes' => array_slice($allowed, -30)]);

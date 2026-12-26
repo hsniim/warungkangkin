@@ -4,13 +4,11 @@
 
     $page = request()->route()?->getName();
     // Navigasi bawah hanya di halaman utama; halaman transaksi punya bar aksinya sendiri
-    $showNav = in_array($page, ['home', 'orders.index', 'customer.account'], true);
+    $showNav = in_array($page, ['home', 'products.index', 'orders.index', 'customer.account', 'customer.profile'], true);
     $isAdmin = auth()->check() && auth()->user()->isAdmin();
 
-    $navItems = [
-        ['label' => 'Beranda', 'icon' => 'home', 'href' => route('home'), 'active' => $page === 'home'],
-        ['label' => 'Pesanan', 'icon' => 'receipt', 'href' => route('orders.index'), 'active' => $page === 'orders.index'],
-    ];
+    // Jumlah pesanan aktif (belum dibayar, diproses, siap diambil) untuk badge pada tab Akun
+    $orderBadge = ($showNav && ! $isAdmin) ? app(\App\Services\ActiveOrderService::class)->count() : 0;
 @endphp
 <!DOCTYPE html>
 <html lang="id">
@@ -32,7 +30,7 @@
 >
 
     {{-- Peringatan Otomatis Saat Sinyal / Internet Putus --}}
-    <div wire:offline class="fixed inset-x-0 top-0 z-[70] bg-error px-4 py-2 text-center text-xs font-bold text-error-content">
+    <div wire:offline class="fixed inset-x-0 top-0 z-[90] bg-error px-4 py-2 text-center text-xs font-bold text-error-content">
         Koneksi internet terputus. Tunggu sinyal kembali sebelum melanjutkan transaksi.
     </div>
 
@@ -46,47 +44,7 @@
 
     {{-- Navigasi Bawah Pelanggan --}}
     @if ($showNav)
-        <nav
-            class="fixed inset-x-0 bottom-0 z-30 border-t border-base-300 bg-base-100 md:hidden"
-            style="padding-bottom: env(safe-area-inset-bottom)"
-            aria-label="Navigasi utama"
-        >
-            <div class="mx-auto grid h-16 max-w-xl grid-cols-4 text-[11px] font-semibold">
-                <a href="{{ route('home') }}" wire:navigate class="flex flex-col items-center justify-center gap-1 {{ $page === 'home' ? 'text-primary' : 'text-base-content/55' }}">
-                    <x-shop.icon name="home" class="size-6" :filled="$page === 'home'" />
-                    Beranda
-                </a>
-
-                <button
-                    type="button"
-                    x-data="{ n: {{ $initialCartCount }} }"
-                    x-on:cart-updated.window="n = $event.detail.totalItems ?? 0"
-                    x-on:click="$dispatch('open-cart')"
-                    data-open-cart
-                    class="flex cursor-pointer flex-col items-center justify-center gap-1 text-base-content/55"
-                >
-                    <span class="relative">
-                        <x-shop.icon name="cart" class="size-6" />
-                        <span x-cloak x-show="n > 0" x-text="n > 99 ? '99+' : n" class="absolute -right-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-base-100 bg-error px-1 text-[10px] font-extrabold text-error-content"></span>
-                    </span>
-                    Keranjang
-                </button>
-
-                <a href="{{ route('orders.index') }}" wire:navigate class="flex flex-col items-center justify-center gap-1 {{ $page === 'orders.index' ? 'text-primary' : 'text-base-content/55' }}">
-                    <x-shop.icon name="receipt" class="size-6" :filled="$page === 'orders.index'" />
-                    Pesanan
-                </a>
-
-                <a
-                    href="{{ $isAdmin ? route('admin.orders') : (auth()->check() ? route('customer.account') : route('customer.login')) }}"
-                    @if (! $isAdmin) wire:navigate @endif
-                    class="flex flex-col items-center justify-center gap-1 {{ $page === 'customer.account' ? 'text-primary' : 'text-base-content/55' }}"
-                >
-                    <x-shop.icon name="user" class="size-6" :filled="$page === 'customer.account'" />
-                    {{ $isAdmin ? 'Admin' : (auth()->check() ? 'Akun' : 'Masuk') }}
-                </a>
-            </div>
-        </nav>
+        <x-shop.bottom-nav :page="$page" :cart-count="$initialCartCount" :is-admin="$isAdmin" :order-badge="$orderBadge" />
     @endif
 
     @persist('toast')

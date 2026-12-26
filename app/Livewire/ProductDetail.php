@@ -11,6 +11,8 @@ use App\Services\ImageOptimizerService;
 use App\Services\ReviewModerationService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use App\Support\BackLink;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -20,6 +22,10 @@ class ProductDetail extends Component
     use WithFileUploads;
 
     public Product $product;
+
+    #[Locked]
+    public string $backUrl = '';
+
     public ?int $selectedUnitId = null;
     public int $qty = 1;
 
@@ -49,6 +55,7 @@ class ProductDetail extends Component
             abort(404);
         }
 
+        $this->backUrl = BackLink::previous(route('products.index'));
         $this->product = $product->load(['category', 'units']);
 
         $defaultUnit = $this->product->units->firstWhere('is_default', true)

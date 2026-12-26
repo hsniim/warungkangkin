@@ -11,6 +11,7 @@
         'admin.customers' => ['Pelanggan', 'users'],
         'admin.reviews' => ['Ulasan', 'star'],
         'admin.payments' => ['QRIS & bank', 'card'],
+        'admin.banners' => ['Banner', 'image'],
         'admin.settings' => ['Info warung', 'store'],
     ];
     // Rute lama "payment-settings" membuka halaman yang sama dengan "payments"
@@ -32,7 +33,7 @@
 </head>
 <body data-theme="kangkin" data-admin class="min-h-dvh bg-base-200 text-base-content antialiased" x-data="{ more: false }" x-on:keydown.escape.window="more = false">
 
-    <div wire:offline class="fixed inset-x-0 top-0 z-[70] bg-error px-4 py-2 text-center text-xs font-bold text-error-content">
+    <div wire:offline class="fixed inset-x-0 top-0 z-[90] bg-error px-4 py-2 text-center text-xs font-bold text-error-content">
         Koneksi internet terputus. Pembaruan otomatis dijeda sampai sinyal kembali.
     </div>
 

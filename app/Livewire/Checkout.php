@@ -217,11 +217,8 @@ class Checkout extends Component
                   ], $this->mode, $this->idempotencyKey);
 
                   // Izinkan sesi browser pemesan mengakses nota ini secara sah
-                  $allowed = session('allowed_order_codes', []);
-                  if (! in_array($order->order_code, $allowed, true)) {
-                        $allowed[] = $order->order_code;
-                        session(['allowed_order_codes' => array_slice($allowed, -30)]);
-                  }
+                  app(\App\Services\ActiveOrderService::class)->remember($order->order_code);
+                  app(\App\Services\RecentPurchaseService::class)->remember($order);
 
                   session(['last_customer_phone' => $normalizedPhone]);
 

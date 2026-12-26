@@ -20,10 +20,8 @@
 @endphp
 
 <div @if (! in_array($order->order_status, ['completed', 'cancelled'], true)) wire:poll.15s.keep-alive @endif class="pb-28">
-    <x-shop.appbar title="Detail pesanan" :back="route('orders.index')">
-        <a href="https://wa.me/{{ $waAdmin }}?text={{ $waAskMsg }}" target="_blank" rel="noopener" class="grid size-11 place-items-center rounded-full active:bg-base-200" aria-label="Hubungi warung lewat WhatsApp">
-            <x-shop.icon name="chat" class="size-6" />
-        </a>
+    <x-shop.appbar title="Detail pesanan" :back="route('orders.index')" :smart-back="$backSmart">
+        <x-shop.top-actions :wa-text="$waAskMsg" />
     </x-shop.appbar>
 
     <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
@@ -117,6 +115,22 @@
             @endif
         </section>
 
+        {{-- Jalan tengah: tamu tidak dipaksa daftar, hanya diajak setelah memesan --}}
+        @guest
+            @unless ($cancelled)
+                <section class="shop-block flex items-start gap-3">
+                    <span class="grid size-10 shrink-0 place-items-center rounded-full bg-accent/12 text-primary">
+                        <x-shop.icon name="user" class="size-5" />
+                    </span>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-extrabold">Simpan riwayat pesanan</p>
+                        <p class="mt-0.5 text-xs leading-relaxed text-base-content/60">Daftar supaya pesanan berikutnya tersimpan di akun dan tidak hilang saat ganti HP.</p>
+                        <a href="{{ route('customer.register') }}" wire:navigate class="shop-btn shop-btn-outline shop-btn-sm mt-2.5">Daftar akun</a>
+                    </div>
+                </section>
+            @endunless
+        @endguest
+
         {{-- Pembayaran QRIS / transfer --}}
         @if ($isOnline && ! $cancelled)
             <section class="shop-block space-y-3">
@@ -141,7 +155,17 @@
                                 <img src="/storage/{{ ltrim($qrisAccount->qr_image_path, '/') }}" alt="QRIS {{ $storeSetting->store_name }}" class="w-full bg-white">
                             </button>
                             <p class="mt-2 text-xs text-base-content/65">a.n. <strong>{{ $qrisAccount->account_holder }}</strong></p>
+                            <button
+                                type="button"
+                                x-on:click="warungSaveImage('/storage/{{ ltrim($qrisAccount->qr_image_path, '/') }}', 'QRIS-{{ \Illuminate\Support\Str::slug($storeSetting->store_name) }}.png')"
+                                class="shop-btn shop-btn-outline shop-btn-sm mt-3 w-full"
+                            >
+                                <x-shop.icon name="download" class="size-4" /> Simpan Gambar QRIS
+                            </button>
                         </div>
+                        <p class="text-xs leading-relaxed text-base-content/60">
+                            Bayar dari satu HP? Simpan gambar QRIS, buka aplikasi bayar (e-wallet atau m-banking), pilih unggah dari galeri, lalu masukkan nominal {{ $total }}.
+                        </p>
                     @elseif ($order->payment_method === 'transfer')
                         <div class="space-y-2">
                             @foreach ($bankAccounts as $bank)
@@ -287,6 +311,10 @@
                 </div>
             </dl>
         </section>
+
+        @if (! $done && ! $cancelled)
+            <x-shop.install-app dismiss-key="order" class="px-4" />
+        @endif
 
         @if ($canSelfCancel)
             <div class="px-4 text-center">

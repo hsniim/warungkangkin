@@ -1,5 +1,5 @@
 <div class="pb-28">
-    <x-shop.appbar :title="$product->name" :back="route('home')">
+    <x-shop.appbar :title="$product->name" :back="$backUrl" :smart-back="true">
         <x-shop.cart-button />
     </x-shop.appbar>
 
@@ -74,6 +74,19 @@
                     </button>
                 @endforeach
             </div>
+
+            @php
+                $saving = app(\App\Services\ProductSavingsService::class)->bestFor($product->units);
+            @endphp
+            @if ($saving)
+                <p class="mt-3 rounded-xl bg-accent/10 px-3 py-2 text-[13px] font-semibold text-primary">
+                    @if ($saving['saving'])
+                        {{ $saving['unit']->unit_name }} Rp{{ number_format($saving['unit']->price, 0, ',', '.') }}: hemat Rp{{ number_format($saving['saving'], 0, ',', '.') }} dibanding {{ $saving['multiple'] }}× {{ $saving['retail']->unit_name }}
+                    @else
+                        {{ $saving['unit']->unit_name }} lebih hemat sekitar {{ $saving['percent'] }}% per satuan dibanding {{ $saving['retail']->unit_name }}
+                    @endif
+                </p>
+            @endif
 
             @if ($maxAvailable > 0)
                 <div class="mt-4 flex items-center justify-between gap-3 border-t border-base-300 pt-4">
@@ -342,10 +355,17 @@
                         </div>
                     </div>
 
-                    <div class="no-scrollbar -mx-5 mt-4 flex gap-2 overflow-x-auto px-5">
-                        @foreach (['all' => 'Semua', 'photo' => 'Dengan foto', '5' => '5 ★', '4' => '4 ★', '3' => '3 ★', '2' => '2 ★', '1' => '1 ★'] as $fKey => $fLabel)
-                            <button type="button" wire:key="filter-{{ $fKey }}" wire:click="$set('reviewFilter', '{{ $fKey }}')" class="shop-chip {{ $reviewFilter == $fKey ? 'shop-chip-active' : '' }}">{{ $fLabel }}</button>
-                        @endforeach
+                    @php
+                        $reviewFilterLabels = ['all' => 'Semua', 'photo' => 'Dengan foto', '5' => '5 ★', '4' => '4 ★', '3' => '3 ★', '2' => '2 ★', '1' => '1 ★'];
+                        $reviewOptions = collect($reviewFilterLabels)->map(fn ($label, $key) => [
+                            'label' => $label,
+                            'click' => "\$wire.\$set('reviewFilter', '" . $key . "')",
+                            'active' => (string) $reviewFilter === (string) $key,
+                            'default' => (string) $key === 'all',
+                        ])->values();
+                    @endphp
+                    <div class="mt-4">
+                        <x-shop.dropdown label="Ulasan" title="Tampilkan ulasan" :options="$reviewOptions" />
                     </div>
 
                     <div class="mt-2 divide-y divide-base-300">

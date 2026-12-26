@@ -4,6 +4,9 @@
         @case('home')
             <path d="M3.5 10.6 12 3.8l8.5 6.8V19a1.5 1.5 0 0 1-1.5 1.5h-4.2v-5.2H9.2v5.2H5A1.5 1.5 0 0 1 3.5 19z"/>
             @break
+        @case('grid')
+            <rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>
+            @break
         @case('cart')
             <path d="M3 4h2.2l2.3 11h10.6l2.1-8H6.2"/><circle cx="9.2" cy="19.3" r="1.4"/><circle cx="16.8" cy="19.3" r="1.4"/>
             @break
@@ -72,6 +75,18 @@
             @break
         @case('eye')
             <path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>
+            @break
+        @case('megaphone')
+            <path d="m3 11 18-6v14L3 13v-2z"/><path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+            @break
+        @case('sort')
+            <path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3"/>
+            @break
+        @case('bell')
+            <path d="M6 9a6 6 0 0 1 12 0c0 6 2.500 7.500 2.500 7.500h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"/>
+            @break
+        @case('sliders')
+            <path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>
             @break
         @case('headset')
             <path d="M4 14v-2a8 8 0 0 1 16 0v2M4 14.5A1.5 1.5 0 0 1 5.500 13H7a1 1 0 0 1 1 1v3.500a1 1 0 0 1-1 1H5.500A1.500 1.500 0 0 1 4 17zm16 0a1.500 1.500 0 0 0-1.500-1.500H17a1 1 0 0 0-1 1v3.500a1 1 0 0 0 1 1h1.500A1.500 1.500 0 0 0 20 17zm-1 4c0 1.500-1.800 2.500-5 2.500"/>

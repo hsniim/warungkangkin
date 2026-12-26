@@ -43,31 +43,31 @@
             <input type="search" wire:model.live.debounce.300ms="search" placeholder="Kode nota, nama, atau nomor WA" class="min-w-0 flex-1 bg-transparent text-base outline-none">
         </label>
 
-        <div class="no-scrollbar flex gap-2 overflow-x-auto lg:order-1">
-            @foreach (['active' => 'Aktif', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan', 'all' => 'Semua'] as $key => $label)
-                <button type="button" wire:click="$set('statusFilter', '{{ $key }}')" x-on:click="stage = 'semua'" class="shop-chip {{ $statusFilter === $key ? 'shop-chip-active' : '' }}">
-                    {{ $label }}
-                    @if ($key === 'active') <span class="tabular-nums">{{ $activeCount }}</span> @endif
-                </button>
-            @endforeach
+        @php
+            $statusLabels = ['active' => 'Aktif', 'completed' => 'Selesai', 'cancelled' => 'Dibatalkan', 'all' => 'Semua'];
+            $statusOptions = collect($statusLabels)->map(fn ($label, $key) => [
+                'label' => $label . ($key === 'active' ? ' (' . $activeCount . ')' : ''),
+                'click' => "\$wire.\$set('statusFilter', '" . $key . "'); stage = 'semua'",
+                'active' => $statusFilter === $key,
+                'default' => $key === 'active',
+            ])->values();
+            $stageOptions = collect(['semua' => 'Semua tahap', 'bayar' => 'Cek pembayaran', 'kemas' => 'Perlu dikemas', 'siap' => 'Siap diambil'])->map(fn ($label, $key) => [
+                'label' => $label . ($key === 'semua' ? '' : ' (' . $orders->filter(fn ($o) => match ($key) {
+                    'bayar' => $o->order_status === 'pending',
+                    'kemas' => in_array($o->order_status, ['confirmed', 'packing'], true),
+                    default => $o->order_status === 'ready_for_pickup',
+                })->count() . ')'),
+                'click' => "stage = '" . $key . "'",
+                'activeExpr' => "stage === '" . $key . "'",
+                'default' => $key === 'semua',
+            ])->values();
+        @endphp
+        <div class="flex flex-wrap items-center gap-2 lg:order-1">
+            <x-shop.dropdown label="Status" title="Status pesanan" :options="$statusOptions" />
+            @if ($isActiveTab && $orders->isNotEmpty())
+                <x-shop.dropdown label="Tahap" title="Tahap pesanan aktif" :options="$stageOptions" activeExpr="stage !== 'semua'" />
+            @endif
         </div>
-
-        @if ($isActiveTab && $orders->isNotEmpty())
-            <div class="no-scrollbar flex gap-1 overflow-x-auto text-[13px] font-semibold lg:order-3 lg:w-full lg:border-b lg:border-base-300">
-                @foreach (['semua' => 'Semua tahap', 'bayar' => 'Cek pembayaran', 'kemas' => 'Perlu dikemas', 'siap' => 'Siap diambil'] as $key => $label)
-                    <button type="button" x-on:click="stage = '{{ $key }}'" class="shrink-0 cursor-pointer border-b-2 px-2 py-1.5" :class="stage === '{{ $key }}' ? 'border-accent text-primary' : 'border-transparent text-base-content/55'">
-                        {{ $label }}
-                        @if ($key !== 'semua')
-                            <span class="tabular-nums">{{ $orders->filter(fn ($o) => match ($key) {
-                                'bayar' => $o->order_status === 'pending',
-                                'kemas' => in_array($o->order_status, ['confirmed', 'packing'], true),
-                                default => $o->order_status === 'ready_for_pickup',
-                            })->count() }}</span>
-                        @endif
-                    </button>
-                @endforeach
-            </div>
-        @endif
     </div>
 
     {{-- Daftar pesanan --}}

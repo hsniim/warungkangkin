@@ -95,6 +95,41 @@ window.warungCopy = async function (text, label = 'Teks') {
     );
 };
 
+// 3b. Simpan gambar (mis. QRIS toko) ke HP: Web Share di ponsel agar bisa langsung ke galeri
+//     (iOS tidak mendukung unduhan langsung), unduhan biasa di peramban lain.
+window.warungSaveImage = async function (url, filename = 'qris.png') {
+    const toast = (message, type = 'success') =>
+        window.dispatchEvent(new CustomEvent('toast', { detail: { message, type } }));
+
+    try {
+        const response = await fetch(url, { credentials: 'same-origin' });
+        if (!response.ok) throw new Error('fetch');
+        const blob = await response.blob();
+        const file = new File([blob], filename, { type: blob.type || 'image/png' });
+        const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+
+        if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+            try {
+                await navigator.share({ files: [file], title: filename });
+                return;
+            } catch (e) {
+                if (e && e.name === 'AbortError') return; // ditutup pengguna
+            }
+        }
+
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+        toast('Gambar QRIS disimpan.');
+    } catch (e) {
+        toast('Gagal menyimpan. Tekan lama gambar QRIS lalu pilih Simpan.', 'error');
+    }
+};
+
 // 4. Setelah form dikirim, gulir ke pesan kesalahan pertama agar tidak terlewat
 let formSubmitted = false;
 document.addEventListener('submit', () => (formSubmitted = true), true);
@@ -115,6 +150,84 @@ document.addEventListener('livewire:init', () => {
 // 5. Status buka/tutup keranjang disimpan global agar tetap terdefinisi saat halaman berganti
 document.addEventListener('alpine:init', () => Alpine.store('cart', { open: false }));
 document.addEventListener('livewire:navigating', () => (Alpine.store('cart').open = false));
+
+// 5b. Tombol kembali pintar (a[data-smart-back]): bila pembeli sudah berpindah halaman di dalam warung,
+//     kembali ke halaman sebelumnya (filter dan posisi gulir terjaga). Bila tidak, tautan biasa ke
+//     tujuan cadangan tetap berjalan, jadi tombol selalu berfungsi.
+window.wkNavCount = 0;
+document.addEventListener('livewire:navigated', () => window.wkNavCount++);
+// Livewire memulai navigasi tautan wire:navigate saat tombol ditekan (mousedown/Enter), bukan saat klik
+// selesai. Karena itu untuk tautan kembali, kedua event itu dihentikan lebih dulu; kalau tidak, halaman
+// dimuat dua kali (sekali sebagai halaman baru, sekali lewat history.back) dan terlihat berkedip.
+const smartBackLink = (e) => {
+    const link = e.target.closest ? e.target.closest('a[data-smart-back]') : null;
+    return link && window.wkNavCount > 1 ? link : null;
+};
+document.addEventListener('mousedown', (e) => {
+    if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && smartBackLink(e)) e.stopPropagation();
+}, true);
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && smartBackLink(e)) e.stopPropagation();
+}, true);
+document.addEventListener('click', (e) => {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+    if (smartBackLink(e)) {
+        e.preventDefault();
+        e.stopPropagation();
+        history.back();
+    }
+}, true);
+
+// 5c. Posisi gulir: Livewire hanya menyimpan gulir elemen body, bukan gulir jendela, sehingga tombol
+//     kembali selalu mendarat di paling atas. Di sini posisi gulir tiap halaman dicatat (di memori,
+//     murah) dan dipulihkan hanya saat pembeli kembali/maju lewat riwayat peramban.
+(() => {
+    const positions = new Map();
+    let key = location.href;
+    let popped = false;
+    let leaving = false;
+    let ticking = false;
+
+    window.addEventListener('scroll', () => {
+        if (ticking) return;
+        ticking = true;
+        requestAnimationFrame(() => {
+            // Saat berpindah halaman, gulir ke atas milik halaman baru tidak boleh menimpa catatan halaman lama
+            if (!leaving) positions.set(key, window.scrollY);
+            ticking = false;
+        });
+    }, { passive: true });
+
+    document.addEventListener('livewire:navigate', () => {
+        // Pada kembali/maju lewat riwayat, peramban sudah menggulir ke atas sebelum event ini; jangan dicatat
+        if (!popped) positions.set(key, window.scrollY);
+        leaving = true;
+    });
+    window.addEventListener('popstate', () => { popped = true; leaving = true; });
+
+    document.addEventListener('livewire:navigated', () => {
+        key = location.href;
+        leaving = false;
+        if (!popped) return;
+        popped = false;
+        const y = positions.get(key);
+        if (!y) return;
+        // Livewire menggulir ke atas sesudah event ini. Jika dibiarkan, halaman sempat tergambar di atas lalu
+        // melompat (berkedip). Jadi gulir dipulihkan sekarang (sebelum frame pertama) dan perintah gulir ke
+        // atas dari Livewire diabaikan sebentar.
+        // Fungsi asli disimpan lalu dipasang kembali (bukan di-delete: pada window itu menghapusnya permanen)
+        const nativeScrollTo = window.scrollTo;
+        const nativeScroll = window.scroll;
+        const real = (opts) => nativeScrollTo.call(window, opts);
+        window.scrollTo = window.scroll = () => {};
+        real({ top: y, left: 0, behavior: 'instant' });
+        setTimeout(() => {
+            window.scrollTo = nativeScrollTo;
+            window.scroll = nativeScroll;
+            if (Math.abs(window.scrollY - y) > 2) real({ top: y, left: 0, behavior: 'instant' });
+        }, 350);
+    });
+})();
 
 // 6. Admin: beri tahu bila jumlah pesanan aktif bertambah saat halaman antrean terbuka
 let lastActiveOrders = null;

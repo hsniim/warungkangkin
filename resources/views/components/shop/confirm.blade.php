@@ -1,7 +1,7 @@
 {{-- Dialog konfirmasi bergaya warung, pengganti confirm() bawaan peramban. Dipanggil lewat $store.dialog.ask({...}) --}}
 <template x-data x-if="$store.dialog.open">
     <div
-        class="sheet !z-[65]"
+        class="sheet !z-[60]"
         role="alertdialog"
         aria-modal="true"
         x-bind:aria-label="$store.dialog.title"

@@ -3,6 +3,54 @@
     @php $savedOpen = (bool) \App\Models\StoreSetting::current()->is_open; @endphp
     <span wire:key="store-status-{{ (int) $savedOpen }}" x-init="$dispatch('store-status', { open: @js($savedOpen) })" class="hidden"></span>
 
+    {{-- Profil admin: ketuk kartu untuk membuka data diri dan ubah password --}}
+    <x-shop.profile-card class="overflow-hidden rounded-2xl border border-base-300 lg:col-span-2" :name="$admin_name" :phone="$admin_phone">
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2 lg:gap-8">
+            <form wire:submit="updateAdminProfile" class="space-y-4" novalidate>
+                <h2 class="text-[15px] font-extrabold">Data diri</h2>
+                <div>
+                    <label for="admin_name" class="shop-label">Nama</label>
+                    <input id="admin_name" type="text" wire:model="admin_name" class="shop-input">
+                    @error('admin_name') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="admin_phone" class="shop-label">Nomor WhatsApp untuk masuk</label>
+                    <input id="admin_phone" type="tel" inputmode="tel" wire:model="admin_phone" class="shop-input">
+                    @error('admin_phone') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="admin_email" class="shop-label">Email <span class="font-normal text-base-content/50">(opsional)</span></label>
+                    <input id="admin_email" type="email" wire:model="admin_email" class="shop-input">
+                    @error('admin_email') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-primary w-full">Simpan profil</button>
+            </form>
+            <form wire:submit="updatePassword" class="space-y-4" novalidate x-data="{ show: false }">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-[15px] font-extrabold">Ubah password</h2>
+                    <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold">
+                        <input type="checkbox" x-model="show" class="checkbox checkbox-primary checkbox-xs"> Tampilkan
+                    </label>
+                </div>
+                <div>
+                    <label for="current_password" class="shop-label">Password lama</label>
+                    <input id="current_password" type="password" :type="show ? 'text' : 'password'" autocomplete="current-password" wire:model="current_password" class="shop-input">
+                    @error('current_password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="new_password" class="shop-label">Password baru</label>
+                    <input id="new_password" type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" wire:model="new_password" placeholder="Minimal 6 karakter" class="shop-input">
+                    @error('new_password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
+                </div>
+                <div>
+                    <label for="new_password_confirmation" class="shop-label">Ulangi password baru</label>
+                    <input id="new_password_confirmation" type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" wire:model="new_password_confirmation" class="shop-input">
+                </div>
+                <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-outline w-full">Perbarui password</button>
+            </form>
+        </div>
+    </x-shop.profile-card>
+
     {{-- Operasional --}}
     <form wire:submit="save" class="shop-card space-y-4" novalidate>
         <label class="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-base-200 p-3.5" x-data="{ on: @js($is_open) }">
@@ -67,52 +115,4 @@
 
         <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-primary w-full">Simpan pengaturan warung</button>
     </form>
-
-    <div class="space-y-3">
-        {{-- Profil admin --}}
-        <form wire:submit="updateAdminProfile" class="shop-card space-y-4" novalidate>
-            <h2 class="shop-title">Akun admin</h2>
-            <div>
-                <label for="admin_name" class="shop-label">Nama</label>
-                <input id="admin_name" type="text" wire:model="admin_name" class="shop-input">
-                @error('admin_name') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="admin_phone" class="shop-label">Nomor WhatsApp untuk masuk</label>
-                <input id="admin_phone" type="tel" inputmode="tel" wire:model="admin_phone" class="shop-input">
-                @error('admin_phone') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="admin_email" class="shop-label">Email <span class="font-normal text-base-content/50">(opsional)</span></label>
-                <input id="admin_email" type="email" wire:model="admin_email" class="shop-input">
-                @error('admin_email') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-outline w-full">Simpan profil</button>
-        </form>
-
-        {{-- Password --}}
-        <form wire:submit="updatePassword" class="shop-card space-y-4" novalidate x-data="{ show: false }">
-            <div class="flex items-center justify-between gap-3">
-                <h2 class="shop-title">Ubah password</h2>
-                <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold">
-                    <input type="checkbox" x-model="show" class="checkbox checkbox-primary checkbox-xs"> Tampilkan
-                </label>
-            </div>
-            <div>
-                <label for="current_password" class="shop-label">Password lama</label>
-                <input id="current_password" type="password" :type="show ? 'text' : 'password'" autocomplete="current-password" wire:model="current_password" class="shop-input">
-                @error('current_password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="new_password" class="shop-label">Password baru</label>
-                <input id="new_password" type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" wire:model="new_password" placeholder="Minimal 6 karakter" class="shop-input">
-                @error('new_password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="new_password_confirmation" class="shop-label">Ulangi password baru</label>
-                <input id="new_password_confirmation" type="password" :type="show ? 'text' : 'password'" autocomplete="new-password" wire:model="new_password_confirmation" class="shop-input">
-            </div>
-            <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-outline w-full">Perbarui password</button>
-        </form>
-    </div>
 </div>

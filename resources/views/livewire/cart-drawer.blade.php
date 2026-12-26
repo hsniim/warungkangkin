@@ -3,24 +3,6 @@
     x-on:open-cart.window="$store.cart.open = true"
     x-on:keydown.escape.window="$store.cart.open = false"
 >
-    {{-- Bar keranjang melayang (beranda), seperti pesan-antar makanan --}}
-    @if ($cart['total_items'] > 0)
-        <div class="cart-bar pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 px-3 md:bottom-5">
-            <button
-                type="button"
-                x-on:click="$store.cart.open = true"
-                class="pointer-events-auto mx-auto flex h-14 w-full max-w-md cursor-pointer items-center gap-3 rounded-full bg-primary pl-5 pr-4 text-left text-primary-content shadow-lg shadow-black/20 transition active:scale-[0.98]"
-            >
-                <span class="min-w-0 flex-1">
-                    <span class="block text-xs font-medium opacity-90">{{ $cart['total_items'] }} barang di keranjang</span>
-                    <span class="block text-[15px] font-extrabold leading-tight">Rp{{ number_format($cart['total_amount'], 0, ',', '.') }}</span>
-                </span>
-                <span class="text-sm font-bold">Lihat</span>
-                <x-shop.icon name="cart" />
-            </button>
-        </div>
-    @endif
-
     {{-- Lembar keranjang: dibuka langsung di browser tanpa menunggu server --}}
     <div x-cloak x-show="$store.cart.open" class="sheet" role="dialog" aria-modal="true" aria-label="Keranjang belanja" x-trap.noscroll="$store.cart.open">
         <div class="sheet-backdrop" x-on:click="$store.cart.open = false"></div>

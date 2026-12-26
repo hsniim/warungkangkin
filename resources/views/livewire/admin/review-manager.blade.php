@@ -1,10 +1,15 @@
 <div class="space-y-3">
     <div class="admin-toolbar space-y-2 lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-3 lg:space-y-0">
-        <div class="no-scrollbar flex gap-2 overflow-x-auto">
-            @foreach (['all' => 'Semua', 'flagged' => 'Perlu dicek ' . $flaggedCount, 'approved' => 'Tayang', 'hidden' => 'Disembunyikan'] as $key => $label)
-                <button type="button" wire:click="$set('statusFilter', '{{ $key }}')" class="shop-chip {{ $statusFilter === $key ? 'shop-chip-active' : '' }}">{{ $label }}</button>
-            @endforeach
-        </div>
+        @php
+            $reviewStatus = ['all' => 'Semua', 'flagged' => 'Perlu dicek (' . $flaggedCount . ')', 'approved' => 'Tayang', 'hidden' => 'Disembunyikan'];
+            $reviewOptions = collect($reviewStatus)->map(fn ($label, $key) => [
+                'label' => $label,
+                'click' => "\$wire.\$set('statusFilter', '" . $key . "')",
+                'active' => $statusFilter === $key,
+                'default' => $key === 'all',
+            ])->values();
+        @endphp
+        <x-shop.dropdown label="Status" title="Status ulasan" :options="$reviewOptions" />
         <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-100 px-4 focus-within:border-accent lg:h-10 lg:w-96 lg:rounded-lg">
             <span class="sr-only">Cari ulasan</span>
             <x-shop.icon name="search" class="text-base-content/50" />
