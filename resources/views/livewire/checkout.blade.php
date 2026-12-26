@@ -4,7 +4,9 @@
 @endphp
 
 <div class="pb-28">
-    <x-shop.appbar :title="$mode === 'express' ? 'Beli langsung' : 'Checkout'" :back="route('home')" />
+    <x-shop.appbar :title="$mode === 'express' ? 'Beli langsung' : 'Checkout'" :back="route('home')">
+        <x-shop.top-actions />
+    </x-shop.appbar>
 
     <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
         {{-- Hasil dari tautan balik WhatsApp --}}

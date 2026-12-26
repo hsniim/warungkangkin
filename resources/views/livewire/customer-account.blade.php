@@ -1,19 +1,52 @@
-<div x-data="{ show: false }">
-    <x-shop.appbar title="Akun saya" :back="route('home')">
-        <x-shop.contact-button />
+<div>
+    <x-shop.appbar :title="$user ? 'Akun saya' : 'Akun'" :back="route('home')">
+        <x-shop.top-actions />
     </x-shop.appbar>
 
     <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
-        <section class="shop-block">
-            <div class="flex items-center gap-3">
-                <span class="grid size-14 shrink-0 place-items-center rounded-full bg-accent text-xl font-extrabold text-white">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-                <div class="min-w-0">
-                    <p class="truncate text-base font-extrabold">{{ $user->name }}</p>
-                    <p class="text-[13px] text-base-content/60">{{ $user->phone }}</p>
+        @unless ($user)
+            {{-- Tamu: tetap bisa memantau pesanan di perangkat ini, dan diajak masuk atau daftar --}}
+            <section class="shop-block">
+                <div class="flex items-start gap-3">
+                    <span class="grid size-12 shrink-0 place-items-center rounded-full bg-base-200 text-base-content/60">
+                        <x-shop.icon name="user" class="size-6" />
+                    </span>
+                    <div class="min-w-0">
+                        <p class="text-base font-extrabold">Belanja tanpa akun juga bisa</p>
+                        <p class="mt-0.5 text-[13px] leading-relaxed text-base-content/65">Daftar supaya riwayat dan status pesanan tidak hilang saat ganti HP atau menghapus data browser.</p>
+                    </div>
                 </div>
-            </div>
+                <div class="mt-4 grid grid-cols-2 gap-2">
+                    <a href="{{ route('customer.login') }}" wire:navigate class="shop-btn shop-btn-outline">Masuk</a>
+                    <a href="{{ route('customer.register') }}" wire:navigate class="shop-btn shop-btn-primary">Daftar</a>
+                </div>
+            </section>
 
-            <a href="{{ route('orders.index') }}" wire:navigate class="mt-4 flex items-center gap-3 border-t border-base-300 pt-4">
+            <x-shop.active-orders :orders="$activeOrders" :summary="$orderSummary" />
+
+            <a href="{{ route('orders.index') }}" wire:navigate class="shop-block flex items-center gap-3">
+                <x-shop.icon name="receipt" class="size-6 text-primary" />
+                <span class="flex-1">
+                    <span class="block text-sm font-bold">Cek pesanan dengan nomor WhatsApp</span>
+                    <span class="block text-xs text-base-content/55">Cari nota pesanan Anda sebelumnya</span>
+                </span>
+                <x-shop.icon name="chevron" class="size-4 text-base-content/40" />
+            </a>
+
+            <x-shop.install-app class="px-4 pt-3" />
+        @else
+        <a href="{{ route('customer.profile') }}" wire:navigate class="shop-block flex items-center gap-3 active:bg-base-200">
+            <span class="grid size-14 shrink-0 place-items-center rounded-full bg-accent text-xl font-extrabold text-white">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
+            <span class="min-w-0 flex-1">
+                <span class="block truncate text-base font-extrabold">{{ $user->name }}</span>
+                <span class="block text-[13px] text-base-content/60">{{ $user->phone }}</span>
+                <span class="mt-0.5 block text-xs font-semibold text-primary">Lihat dan ubah profil</span>
+            </span>
+            <x-shop.icon name="chevron" class="size-4 shrink-0 text-base-content/40" />
+        </a>
+
+        <section class="shop-block">
+            <a href="{{ route('orders.index') }}" wire:navigate class="flex items-center gap-3">
                 <x-shop.icon name="receipt" class="size-6 text-primary" />
                 <span class="flex-1">
                     <span class="block text-sm font-bold">Riwayat pesanan</span>
@@ -23,53 +56,7 @@
             </a>
         </section>
 
-        <form wire:submit="updateProfile" class="shop-block space-y-4" novalidate>
-            <h2 class="shop-title">Data diri</h2>
-
-            <div>
-                <label for="name" class="shop-label">Nama lengkap</label>
-                <input id="name" type="text" autocomplete="name" wire:model="name" class="shop-input">
-                @error('name') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="phone" class="shop-label">Nomor WhatsApp</label>
-                <input id="phone" type="tel" inputmode="tel" autocomplete="tel" wire:model="phone" class="shop-input">
-                @error('phone') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="email" class="shop-label">Email <span class="font-normal text-base-content/50">(opsional)</span></label>
-                <input id="email" type="email" autocomplete="email" wire:model="email" class="shop-input">
-                @error('email') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-
-            <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-primary w-full">Simpan profil</button>
-        </form>
-
-        <form wire:submit="updatePassword" class="shop-block space-y-4" novalidate>
-            <div class="flex items-center justify-between gap-3">
-                <h2 class="shop-title">Ubah password</h2>
-                <label class="flex cursor-pointer items-center gap-2 text-xs font-semibold">
-                    <input type="checkbox" x-model="show" class="checkbox checkbox-primary checkbox-xs"> Tampilkan
-                </label>
-            </div>
-
-            <div>
-                <label for="current_password" class="shop-label">Password lama</label>
-                <input id="current_password" :type="show ? 'text' : 'password'" type="password" autocomplete="current-password" wire:model="current_password" class="shop-input">
-                @error('current_password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="new_password" class="shop-label">Password baru</label>
-                <input id="new_password" :type="show ? 'text' : 'password'" type="password" autocomplete="new-password" wire:model="new_password" placeholder="Minimal 6 karakter" class="shop-input">
-                @error('new_password') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-            </div>
-            <div>
-                <label for="new_password_confirmation" class="shop-label">Ulangi password baru</label>
-                <input id="new_password_confirmation" :type="show ? 'text' : 'password'" type="password" autocomplete="new-password" wire:model="new_password_confirmation" class="shop-input">
-            </div>
-
-            <button type="submit" wire:loading.attr="disabled" class="shop-btn shop-btn-outline w-full">Perbarui password</button>
-        </form>
+        <x-shop.active-orders :orders="$activeOrders" :summary="$orderSummary" />
 
         <x-shop.install-app class="px-4 pt-3" />
 
@@ -77,5 +64,6 @@
             @csrf
             <button type="submit" class="shop-btn w-full border border-base-300 bg-base-100 text-error">Keluar dari akun</button>
         </form>
+        @endunless
     </div>
 </div>

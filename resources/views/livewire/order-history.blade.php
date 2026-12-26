@@ -13,18 +13,25 @@
     <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100">
         <div class="mx-auto max-w-xl px-4">
             <div class="flex h-14 items-center gap-2">
-                <a href="{{ route('home') }}" wire:navigate class="-ml-2 hidden size-11 place-items-center rounded-full md:grid" aria-label="Kembali ke beranda">
+                <a href="{{ route('customer.account') }}" wire:navigate class="-ml-2 grid size-11 place-items-center rounded-full active:bg-base-200" aria-label="Kembali ke akun">
                     <x-shop.icon name="back" class="size-6" />
                 </a>
-                <h1 class="flex-1 text-lg font-extrabold">Pesanan</h1>
-                <x-shop.cart-button class="-mr-2" />
+                <h1 class="flex-1 text-lg font-extrabold">Riwayat pesanan</h1>
+                <x-shop.top-actions class="-mr-2" />
             </div>
 
             @if ($orders->isNotEmpty())
-                <div class="no-scrollbar flex gap-2 overflow-x-auto pb-3">
-                    @foreach (['semua' => 'Semua', 'aktif' => 'Berjalan', 'selesai' => 'Selesai', 'batal' => 'Dibatalkan'] as $key => $label)
-                        <button type="button" x-on:click="tab = '{{ $key }}'" class="shop-chip" :class="tab === '{{ $key }}' && 'shop-chip-active'">{{ $label }}</button>
-                    @endforeach
+                @php
+                    $tabLabels = ['semua' => 'Semua', 'aktif' => 'Berjalan', 'selesai' => 'Selesai', 'batal' => 'Dibatalkan'];
+                    $tabOptions = collect($tabLabels)->map(fn ($label, $key) => [
+                        'label' => $label,
+                        'click' => "tab = '" . $key . "'",
+                        'activeExpr' => "tab === '" . $key . "'",
+                        'default' => $key === 'semua',
+                    ])->values();
+                @endphp
+                <div class="pb-3">
+                    <x-shop.dropdown label="Status" title="Status pesanan" :options="$tabOptions" activeExpr="tab !== 'semua'" :summaryExpr="'tab !== \'semua\' ? ' . json_encode($tabLabels) . '[tab] : null'" />
                 </div>
             @endif
         </div>

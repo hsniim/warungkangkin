@@ -8,11 +8,14 @@ use App\Models\PaymentAccount;
 use App\Models\Review;
 use App\Models\StoreSetting;
 use App\Services\CartService;
+use App\Services\ActiveOrderService;
 use App\Services\ImageOptimizerService;
 use App\Services\OrderService;
+use App\Support\BackLink;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 use Livewire\WithFileUploads;
@@ -29,20 +32,25 @@ class OrderDetail extends Component
       public bool $showCancelConfirmModal = false;
       public bool $hasAccess = false;
 
+      #[Locked]
+      public bool $backSmart = true;
+
       public function mount(Order $order): void
       {
             $this->order = $order->load('items.product');
+            $this->backSmart = BackLink::historySafe();
             $this->evaluateAccess();
       }
 
       private function evaluateAccess(): void
       {
-            $allowedCodes = session('allowed_order_codes', []);
+            $tracker = app(ActiveOrderService::class);
+            $allowedCodes = $tracker->deviceCodes();
             $this->hasAccess = $this->order->isAccessibleBy(Auth::user(), $this->token, $allowedCodes);
 
-            if ($this->hasAccess && ! in_array($this->order->order_code, $allowedCodes, true)) {
-                  $allowedCodes[] = $this->order->order_code;
-                  session(['allowed_order_codes' => array_slice($allowedCodes, -30)]);
+            // Pesanan yang dibuka lewat tautan sah dicatat di perangkat ini (sesi + cookie), kecuali oleh admin
+            if ($this->hasAccess && ! Auth::user()?->isAdmin() && ! in_array($this->order->order_code, $allowedCodes, true)) {
+                  $tracker->remember($this->order->order_code);
             }
 
             if (! $this->hasAccess) {
