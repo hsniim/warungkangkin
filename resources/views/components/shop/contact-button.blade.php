@@ -1,8 +1,9 @@
 {{-- Tombol hubungi admin warung lewat WhatsApp --}}
+@props(['text' => null])
 @php
     $store = \App\Models\StoreSetting::current();
     $wa = preg_replace('/^0/', '62', preg_replace('/\D+/', '', (string) $store->whatsapp_number));
-    $text = rawurlencode("Halo Admin {$store->store_name}, saya mau bertanya.");
+    $text = $text ?? rawurlencode("Halo Admin {$store->store_name}, saya mau bertanya.");
 @endphp
 
 <a
