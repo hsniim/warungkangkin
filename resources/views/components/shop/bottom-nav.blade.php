@@ -1,5 +1,5 @@
 {{-- Navigasi bawah pembeli: Beranda, Produk, Keranjang, Akun (Pesanan ada di dalam Akun, badge = pesanan aktif) --}}
-@props(['page', 'cartCount' => 0, 'isAdmin' => false, 'orderBadge' => 0])
+@props(['page', 'isAdmin' => false, 'orderBadge' => 0])
 
 @php
     $accountActive = in_array($page, ['customer.account', 'customer.profile', 'orders.index'], true);
@@ -24,15 +24,14 @@
 
         <button
             type="button"
-            x-data="{ n: {{ (int) $cartCount }} }"
-            x-on:cart-updated.window="n = $event.detail.totalItems ?? 0"
+            x-data
             x-on:click="$dispatch('open-cart')"
             data-open-cart
             class="{{ $item(false) }} cursor-pointer"
         >
             <span class="relative">
                 <x-shop.icon name="cart" class="size-6" />
-                <span x-cloak x-show="n > 0" x-text="n > 99 ? '99+' : n" class="absolute -right-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-base-100 bg-error px-1 text-[10px] font-extrabold text-error-content"></span>
+                <span x-cloak x-show="$store.cart.n > 0" x-text="$store.cart.n > 99 ? '99+' : $store.cart.n" class="absolute -right-2.5 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-base-100 bg-error px-1 text-[10px] font-extrabold text-error-content"></span>
             </span>
             Keranjang
         </button>

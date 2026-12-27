@@ -18,9 +18,6 @@ class Product extends Model
         . '(SELECT pu.price FROM product_units pu WHERE pu.product_id = products.id AND pu.is_default = 1 LIMIT 1), '
         . '(SELECT MIN(pu2.price) FROM product_units pu2 WHERE pu2.product_id = products.id)))';
 
-    /** Jumlah foto maksimal per produk (1 utama + 2 tambahan). */
-    public const MAX_PHOTOS = 3;
-
     protected $fillable = [
         'category_id',
         'name',
@@ -28,7 +25,6 @@ class Product extends Model
         'description',
         'search_keywords',
         'image_path',
-        'extra_images',
         'base_unit',
         'stock_qty',
         'sold_count',
@@ -42,26 +38,31 @@ class Product extends Model
     {
         return [
             'is_active' => 'boolean',
-            'extra_images' => 'array',
             'rating_avg' => 'decimal:2',
         ];
     }
 
     /**
-     * Semua foto produk berurutan: foto utama dulu, lalu foto tambahan (maksimal MAX_PHOTOS).
+     * Semua foto untuk galeri detail produk, berurutan menurut satuan (varian) lalu urutan foto di satuan itu.
+     * Butuh relasi `units` sudah dimuat. Bila belum ada foto per satuan, foto sampul lama dipakai sebagai cadangan.
      *
-     * @return list<string>
+     * @return list<array{path: string, unit_id: int|null, label: string}>
      */
-    public function galleryPaths(): array
+    public function gallerySlides(): array
     {
-        $extra = is_array($this->extra_images) ? $this->extra_images : [];
+        $slides = [];
 
-        return collect([$this->image_path, ...$extra])
-            ->filter(fn($path) => is_string($path) && $path !== '')
-            ->unique()
-            ->take(self::MAX_PHOTOS)
-            ->values()
-            ->all();
+        foreach ($this->units as $unit) {
+            foreach ($unit->galleryPaths() as $path) {
+                $slides[] = ['path' => $path, 'unit_id' => $unit->id, 'label' => (string) $unit->unit_name];
+            }
+        }
+
+        if (! $slides && $this->image_path) {
+            $slides[] = ['path' => $this->image_path, 'unit_id' => null, 'label' => ''];
+        }
+
+        return $slides;
     }
 
     public function getReviewsAvgRatingAttribute(): float

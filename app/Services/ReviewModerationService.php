@@ -87,6 +87,7 @@ class ReviewModerationService
                         return ['status' => 'skipped'];
                   }
 
+                  $mimeType = @mime_content_type($fullPath) ?: 'image/jpeg';
                   $base64Image = base64_encode($imageBytes);
                   $model = config('moderation.gemini_model', 'gemini-2.5-flash');
                   $url = "https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent?key={$apiKey}";
@@ -100,7 +101,7 @@ class ReviewModerationService
                                           ['text' => $prompt],
                                           [
                                                 'inline_data' => [
-                                                      'mime_type' => 'image/jpeg',
+                                                      'mime_type' => $mimeType,
                                                       'data' => $base64Image,
                                                 ],
                                           ],

@@ -1,54 +1,43 @@
-{{-- Pembesar foto, satu untuk seluruh sistem. Buka dengan atribut data-zoom pada tombol berisi foto --}}
-<template x-data x-if="$store.photo.src">
+{{-- Pembesar foto layar penuh, satu untuk seluruh sistem. Buka dengan atribut data-zoom pada tombol berisi foto.
+     Geser = pindah foto, cubit atau ketuk 2x = zoom (gestur ditangani photoStage di app.js). --}}
+<template x-data x-if="$store.photo.list.length > 0">
     <div
-        class="sheet !z-[70]"
+        class="fixed inset-0 z-[70] touch-none select-none overflow-hidden bg-black text-white"
         role="dialog"
         aria-modal="true"
         x-bind:aria-label="$store.photo.title"
-        x-data="{ zoom: false }"
+        x-data="photoStage"
         x-trap.noscroll="true"
         x-on:keydown.escape.window="$store.photo.close()"
-        x-on:keydown.arrow-left.window="$store.photo.step(-1); zoom = false"
-        x-on:keydown.arrow-right.window="$store.photo.step(1); zoom = false"
+        x-on:keydown.arrow-left.window="step(-1)"
+        x-on:keydown.arrow-right.window="step(1)"
         data-modal
         data-photo-viewer
     >
-        <div class="sheet-backdrop" x-on:click="$store.photo.close()"></div>
-
-        <div class="sheet-panel !max-h-[94dvh] !max-w-2xl">
-            <div class="sheet-handle"></div>
-            <div class="sheet-head">
-                <h2 class="sheet-title min-w-0 flex-1" x-text="$store.photo.title"></h2>
-                <span x-show="$store.photo.list.length > 1" style="display: none;" class="text-xs font-semibold tabular-nums text-base-content/55" x-text="($store.photo.index + 1) + '/' + $store.photo.list.length"></span>
-                <button type="button" x-on:click="$store.photo.close()" class="shop-iconbtn" aria-label="Tutup foto">
-                    <x-shop.icon name="x" />
-                </button>
-            </div>
-
-            <div class="sheet-body">
-                <div class="relative">
-                    <div class="max-h-[68dvh] overflow-auto overscroll-contain rounded-xl bg-base-200">
-                        <img
-                            x-bind:src="$store.photo.src"
-                            x-bind:alt="$store.photo.title"
-                            x-on:click="zoom = ! zoom; $nextTick(() => { const box = $el.parentElement; box.scrollTo((box.scrollWidth - box.clientWidth) / 2, (box.scrollHeight - box.clientHeight) / 2) })"
-                            x-bind:class="zoom ? 'w-[220%] max-w-none cursor-zoom-out' : 'max-h-[68dvh] w-full cursor-zoom-in object-contain'"
-                            class="bg-white"
-                        >
+        <div
+            x-ref="stage"
+            class="absolute inset-0 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
+            x-on:pointerdown="down($event)"
+            x-on:pointermove="move($event)"
+            x-on:pointerup="up($event)"
+            x-on:pointercancel="up($event)"
+        >
+            <div x-ref="track" class="flex size-full will-change-transform">
+                <template x-for="(url, i) in $store.photo.list" x-bind:key="url">
+                    <div class="grid size-full shrink-0 place-items-center overflow-hidden" role="group" x-bind:aria-label="'Foto ' + (i + 1) + ' dari ' + $store.photo.list.length">
+                        <img x-bind:src="url" x-bind:alt="$store.photo.title" draggable="false" class="size-full select-none object-contain will-change-transform [-webkit-user-drag:none]">
                     </div>
-                    <template x-if="$store.photo.list.length > 1">
-                        <div>
-                            <button type="button" x-on:click="$store.photo.step(-1); zoom = false" class="absolute left-2 top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-base-100/90 shadow-md" aria-label="Foto sebelumnya">
-                                <x-shop.icon name="chevron" class="size-5 rotate-180" />
-                            </button>
-                            <button type="button" x-on:click="$store.photo.step(1); zoom = false" class="absolute right-2 top-1/2 z-10 grid size-10 -translate-y-1/2 place-items-center rounded-full bg-base-100/90 shadow-md" aria-label="Foto berikutnya">
-                                <x-shop.icon name="chevron" class="size-5" />
-                            </button>
-                        </div>
-                    </template>
-                </div>
-                <p class="mt-2 text-center text-xs text-base-content/55" x-text="zoom ? 'Geser untuk melihat bagian lain, ketuk untuk mengecilkan' : 'Ketuk foto untuk memperbesar'"></p>
+                </template>
             </div>
         </div>
+
+        {{-- Bilah atas: kembali, nama produk, nomor foto. Tidak menangkap sentuhan kecuali tombolnya --}}
+        <header class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1 bg-gradient-to-b from-black/70 via-black/30 to-transparent px-2 pb-8 pt-[max(0.5rem,env(safe-area-inset-top))]">
+            <button type="button" x-on:click="$store.photo.close()" class="pointer-events-auto grid size-11 shrink-0 cursor-pointer place-items-center rounded-full active:bg-white/20" aria-label="Kembali">
+                <x-shop.icon name="back" class="size-6" />
+            </button>
+            <h2 class="min-w-0 flex-1 truncate text-base font-bold" x-text="$store.photo.title"></h2>
+            <span x-show="$store.photo.list.length > 1" style="display: none;" class="mr-2 rounded-full bg-white/20 px-2.5 py-1 text-xs font-semibold tabular-nums" x-text="($store.photo.index + 1) + '/' + $store.photo.list.length"></span>
+        </header>
     </div>
 </template>

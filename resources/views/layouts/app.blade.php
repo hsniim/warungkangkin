@@ -44,7 +44,7 @@
 
     {{-- Navigasi Bawah Pelanggan --}}
     @if ($showNav)
-        <x-shop.bottom-nav :page="$page" :cart-count="$initialCartCount" :is-admin="$isAdmin" :order-badge="$orderBadge" />
+        <x-shop.bottom-nav :page="$page" :is-admin="$isAdmin" :order-badge="$orderBadge" />
     @endif
 
     @persist('toast')
