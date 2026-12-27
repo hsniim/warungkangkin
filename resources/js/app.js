@@ -371,17 +371,28 @@ window.warungOrderReady = function (code) {
     }
 };
 
-// 11. Pembesar foto: semua elemen ber-atribut data-zoom membukanya
+// 11. Pembesar foto: semua elemen ber-atribut data-zoom membukanya.
+// Bila elemen membawa data-zoom-gallery (daftar URL JSON) dan data-zoom-index, pembesar bisa berpindah antarfoto.
 document.addEventListener('alpine:init', () => {
     Alpine.store('photo', {
         src: null,
         title: 'Foto',
-        open(src, title) {
+        list: [],
+        index: 0,
+        open(src, title, list = [], index = 0) {
             this.title = title || 'Foto';
-            this.src = src;
+            this.list = Array.isArray(list) && list.length > 1 ? list : [];
+            this.index = this.list.length ? Math.min(Math.max(index, 0), this.list.length - 1) : 0;
+            this.src = this.list.length ? this.list[this.index] : src;
+        },
+        step(direction) {
+            if (this.list.length < 2) return;
+            this.index = (this.index + direction + this.list.length) % this.list.length;
+            this.src = this.list[this.index];
         },
         close() {
             this.src = null;
+            this.list = [];
         },
     });
 });
@@ -390,6 +401,12 @@ document.addEventListener('click', (event) => {
     if (!trigger) return;
     event.preventDefault();
     const src = trigger.dataset.zoom || trigger.querySelector('img')?.src;
-    if (src) Alpine.store('photo').open(src, trigger.dataset.zoomTitle);
+    let list = [];
+    try {
+        list = trigger.dataset.zoomGallery ? JSON.parse(trigger.dataset.zoomGallery) : [];
+    } catch {
+        list = [];
+    }
+    if (src || list.length) Alpine.store('photo').open(src, trigger.dataset.zoomTitle, list, Number(trigger.dataset.zoomIndex) || 0);
 });
 document.addEventListener('livewire:navigating', () => window.Alpine?.store('photo')?.close());
