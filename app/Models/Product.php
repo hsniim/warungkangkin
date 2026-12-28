@@ -42,6 +42,29 @@ class Product extends Model
         ];
     }
 
+    /**
+     * Semua foto untuk galeri detail produk, berurutan menurut satuan (varian) lalu urutan foto di satuan itu.
+     * Butuh relasi `units` sudah dimuat. Bila belum ada foto per satuan, foto sampul lama dipakai sebagai cadangan.
+     *
+     * @return list<array{path: string, unit_id: int|null, label: string}>
+     */
+    public function gallerySlides(): array
+    {
+        $slides = [];
+
+        foreach ($this->units as $unit) {
+            foreach ($unit->galleryPaths() as $path) {
+                $slides[] = ['path' => $path, 'unit_id' => $unit->id, 'label' => (string) $unit->unit_name];
+            }
+        }
+
+        if (! $slides && $this->image_path) {
+            $slides[] = ['path' => $this->image_path, 'unit_id' => null, 'label' => ''];
+        }
+
+        return $slides;
+    }
+
     public function getReviewsAvgRatingAttribute(): float
     {
         return (float) ($this->attributes['rating_avg'] ?? 0);

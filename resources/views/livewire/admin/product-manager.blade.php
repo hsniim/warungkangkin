@@ -292,46 +292,6 @@
                             <p class="mt-1 text-xs text-base-content/55">Istilah sehari-hari yang sering diketik pembeli, pisahkan dengan koma. Pembeli yang mengetik kata ini akan menemukan produknya.</p>
                             @error('search_keywords') <p class="shop-error">{{ $message }}</p> @enderror
                         </div>
-
-                        {{-- Foto Produk dengan Kompresi Otomatis --}}
-                        <div
-                            x-data="{
-                                compressing: false,
-                                async handleProductPhoto(event) {
-                                    const rawFile = event.target.files[0];
-                                    event.target.value = '';
-                                    if (!rawFile) return;
-                                    this.compressing = true;
-                                    const compressed = await window.warungCompressImage(rawFile, 1024, 0.8);
-                                    $wire.upload('photo', compressed, () => {
-                                        this.compressing = false;
-                                    }, () => {
-                                        this.compressing = false;
-                                    });
-                                }
-                            }"
-                        >
-                            <label class="shop-label">Foto Produk (Otomatis dikompres)</label>
-                            <div class="flex items-center gap-3">
-                                @if ($photo || ($existingImagePath && ! $removeExistingPhoto))
-                                    <div class="relative shrink-0" wire:key="product-photo-{{ $photo ? 'new' : 'saved' }}">
-                                        <button type="button" data-zoom data-zoom-title="Foto produk" class="block cursor-zoom-in" aria-label="Perbesar foto produk">
-                                            <img src="{{ $photo ? $photo->temporaryUrl() : asset('storage/' . $existingImagePath) }}" alt="Foto produk" class="size-16 rounded-xl border border-base-300 object-cover">
-                                        </button>
-                                        <button type="button" wire:click="{{ $photo ? '$set(\'photo\', null)' : 'markRemoveExistingPhoto' }}" class="absolute -right-2 -top-2 grid size-7 cursor-pointer place-items-center rounded-full bg-neutral text-neutral-content" aria-label="Hapus foto produk">
-                                            <x-shop.icon name="x" class="size-3.5" />
-                                        </button>
-                                    </div>
-                                @endif
-                                <label class="shop-btn shop-btn-quiet flex-1 has-focus-visible:outline-2 has-focus-visible:outline-accent">
-                                    <x-shop.icon name="camera" />
-                                    {{ $photo || ($existingImagePath && ! $removeExistingPhoto) ? 'Ganti foto' : 'Pilih foto' }}
-                                    <input type="file" x-on:change="handleProductPhoto($event)" accept="image/*" class="sr-only">
-                                </label>
-                            </div>
-                            <p x-show="compressing" style="display: none;" class="text-[11px] text-info mt-1">Mengoptimalkan ukuran foto...</p>
-                            @error('photo') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-                        </div>
                     </div>
 
                     {{-- Bagian 2: Variasi Satuan & Harga Jual --}}
@@ -344,6 +304,18 @@
                             <button type="button" wire:click="addUnitRow" class="shop-btn shop-btn-outline shop-btn-sm shrink-0">
                                 + Tambah Satuan
                             </button>
+                        </div>
+
+                        <div class="rounded-xl border border-info/30 bg-info/10 p-2.5 text-[11px] leading-relaxed text-base-content/80">
+                            <p class="font-semibold">Saran foto agar tampil rapi</p>
+                            <ul class="mt-1 list-disc space-y-0.5 pl-4">
+                                <li>Setiap satuan boleh punya foto sendiri, maksimal 3 foto per satuan. Contoh: foto 1 bungkus, foto 5 bungkus, foto 1 dus.</li>
+                                <li>Bentuk persegi (1:1), ideal 1024 × 1024 px, minimal 600 × 600 px.</li>
+                                <li>Format JPG, PNG, atau WebP. Semua otomatis diubah menjadi WebP yang ringan.</li>
+                                <li>Ukuran file maksimal 2 MB per foto. Foto HP yang lebih besar dikecilkan otomatis.</li>
+                                <li>Foto pertama pada satuan utama jadi foto di katalog.</li>
+                                <li>Latar polos dan terang, produk di tengah, tanpa tulisan atau watermark.</li>
+                            </ul>
                         </div>
 
                         {{-- Tombol Cepat Ukuran Timbangan (Jika tipe weight) --}}
@@ -455,6 +427,8 @@
                                 @error("units.{$index}.unit_name") <p class="shop-error" data-error>{{ $message }}</p> @enderror
                                 @error("units.{$index}.conversion_qty") <p class="shop-error" data-error>{{ $message }}</p> @enderror
                                 @error("units.{$index}.price") <p class="shop-error" data-error>{{ $message }}</p> @enderror
+
+                                <x-shop.unit-photos :index="$index" :images="$unit['images'] ?? []" :new-photos="$unit['new_photos'] ?? []" />
                             </div>
                         @endforeach
                     </div>
@@ -577,7 +551,7 @@
 
             <x-slot:footer>
                 <button type="button" x-on:click="$store.dialog.ask({ title: 'Tutup formulir?', text: 'Isian yang belum disimpan akan hilang.', ok: 'Tutup', cancel: 'Lanjut isi', danger: true, action: () => $wire.set('showProductModal', false) })" class="shop-btn shop-btn-quiet">Batal</button>
-                <button type="submit" form="product-form" wire:loading.attr="disabled" wire:target="saveProduct, photo" class="shop-btn shop-btn-primary flex-1">
+                <button type="submit" form="product-form" wire:loading.attr="disabled" wire:target="saveProduct, photo, addUnitPhoto" class="shop-btn shop-btn-primary flex-1">
                     <span wire:loading wire:target="saveProduct" class="loading loading-spinner loading-xs"></span>
                     Simpan produk
                 </button>

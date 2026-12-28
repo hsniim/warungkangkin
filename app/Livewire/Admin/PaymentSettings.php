@@ -55,7 +55,7 @@ class PaymentSettings extends Component
             if ($qris->qr_image_path) {
                 Storage::disk('public')->delete($qris->qr_image_path);
             }
-            $qris->qr_image_path = $imageOptimizer->storeOptimized($this->qrisImage, 'payment-qris', 1200, 85);
+            $qris->qr_image_path = $imageOptimizer->storeOptimized($this->qrisImage, 'payment-qris', 1200, 100);
         }
 
         $qris->save();

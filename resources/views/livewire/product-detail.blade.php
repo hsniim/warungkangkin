@@ -6,13 +6,124 @@
     <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
         {{-- 1. Foto, harga, nama, rating --}}
         <section class="overflow-hidden bg-base-100 sm:rounded-2xl">
+            @php
+                // Foto digabung menurut varian (satuan) berurutan; tiap varian maksimal 3 foto.
+                $slides = $product->gallerySlides();
+                $galleryUrls = array_map(fn ($slide) => '/storage/' . ltrim($slide['path'], '/'), $slides);
+                $photoTotal = count($slides);
+                $slideLabels = array_column($slides, 'label');
+                $variantCount = count(array_unique(array_filter(array_column($slides, 'unit_id'))));
+                $firstSlideOfUnit = [];
+                foreach ($slides as $slideIndex => $slide) {
+                    if ($slide['unit_id'] !== null && ! isset($firstSlideOfUnit[$slide['unit_id']])) {
+                        $firstSlideOfUnit[$slide['unit_id']] = $slideIndex;
+                    }
+                }
+                $startSlide = $firstSlideOfUnit[$selectedUnitId] ?? 0;
+            @endphp
             <div class="relative grid aspect-square max-h-[46dvh] w-full place-items-center bg-base-200">
-                @if ($product->image_path)
+                @if ($photoTotal > 1)
+                    {{-- Geser untuk melihat foto lain. Penanda muncul hanya saat digeser, lalu hilang sendiri 2 detik setelah berhenti:
+                         kiri bawah = nomor foto, kanan bawah = nama varian dari foto yang sedang terlihat. --}}
+                    <div
+                        wire:ignore
+                        class="group absolute inset-0"
+                        x-data="{
+                            n: {{ $photoTotal }}, i: {{ $startSlide + 1 }}, show: false, quiet: true, timer: null, frame: null,
+                            start: {{ $startSlide }},
+                            labels: @js($slideLabels),
+                            firstOf: @js((object) $firstSlideOfUnit),
+                            get label() { return this.labels[this.i - 1] || ''; },
+                            init() {
+                                const el = this.$refs.track;
+                                if (this.start > 0) {
+                                    this.$nextTick(() => {
+                                        el.scrollLeft = this.start * el.clientWidth;
+                                        setTimeout(() => (this.quiet = false), 250);
+                                    });
+                                } else {
+                                    this.quiet = false;
+                                }
+                            },
+                            onScroll(el) {
+                                if (this.quiet || this.frame) return;
+                                this.frame = requestAnimationFrame(() => {
+                                    this.frame = null;
+                                    this.i = Math.min(this.n, Math.max(1, Math.round(el.scrollLeft / el.clientWidth) + 1));
+                                    this.show = true;
+                                    clearTimeout(this.timer);
+                                    this.timer = setTimeout(() => (this.show = false), 2000);
+                                });
+                            },
+                            go(el, step) { el.scrollBy({ left: step * el.clientWidth, behavior: 'smooth' }); },
+                            jump(unitId) {
+                                const index = this.firstOf[unitId];
+                                if (index === undefined) return;
+                                const el = this.$refs.track;
+                                el.scrollTo({ left: index * el.clientWidth, behavior: 'smooth' });
+                            },
+                        }"
+                        x-on:unit-picked.window="jump($event.detail.id)"
+                    >
+                        <div
+                            x-ref="track"
+                            x-on:scroll.passive="onScroll($el)"
+                            x-on:keydown.arrow-left.prevent="go($el, -1)"
+                            x-on:keydown.arrow-right.prevent="go($el, 1)"
+                            tabindex="0"
+                            role="group"
+                            aria-roledescription="carousel"
+                            aria-label="Foto {{ $product->name }}"
+                            class="flex size-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent [&::-webkit-scrollbar]:hidden"
+                        >
+                            @foreach ($galleryUrls as $idx => $url)
+                                <button
+                                    type="button"
+                                    data-zoom
+                                    data-zoom-title="{{ $product->name }}"
+                                    data-zoom-index="{{ $idx }}"
+                                    data-zoom-gallery="{{ json_encode($galleryUrls) }}"
+                                    class="size-full shrink-0 cursor-zoom-in snap-center snap-always"
+                                    aria-label="Perbesar foto {{ $idx + 1 }} dari {{ $photoTotal }}{{ $slideLabels[$idx] !== '' ? ', ' . $slideLabels[$idx] : '' }}"
+                                >
+                                    <img
+                                        src="{{ $url }}"
+                                        alt="{{ $product->name }}{{ $slideLabels[$idx] !== '' ? ' ' . $slideLabels[$idx] : '' }}, foto {{ $idx + 1 }}"
+                                        class="size-full object-contain"
+                                        @if ($idx === $startSlide) fetchpriority="high" @else loading="lazy" decoding="async" @endif
+                                        draggable="false"
+                                    >
+                                </button>
+                            @endforeach
+                        </div>
+
+                        {{-- Tombol panah hanya untuk perangkat dengan mouse; di ponsel cukup digeser --}}
+                        <button type="button" x-show="i > 1" x-on:click="go($refs.track, -1)" style="display: none;" class="absolute left-2 top-1/2 z-10 hidden size-9 -translate-y-1/2 place-items-center rounded-full bg-base-100/90 opacity-0 shadow-md transition-opacity group-hover:opacity-100 [@media(hover:hover)]:grid" aria-label="Foto sebelumnya">
+                            <x-shop.icon name="chevron" class="size-5 rotate-180" />
+                        </button>
+                        <button type="button" x-show="i < n" x-on:click="go($refs.track, 1)" class="absolute right-2 top-1/2 z-10 hidden size-9 -translate-y-1/2 place-items-center rounded-full bg-base-100/90 opacity-0 shadow-md transition-opacity group-hover:opacity-100 [@media(hover:hover)]:grid" aria-label="Foto berikutnya">
+                            <x-shop.icon name="chevron" class="size-5" />
+                        </button>
+
+                        <span
+                            aria-hidden="true"
+                            x-bind:class="show ? 'opacity-100' : 'opacity-0'"
+                            class="pointer-events-none absolute bottom-3 left-3 z-10 rounded-full bg-neutral/75 px-2.5 py-1 text-xs font-semibold tabular-nums text-neutral-content opacity-0 transition-opacity duration-200"
+                            x-text="i + '/' + n"
+                        >{{ $startSlide + 1 }}/{{ $photoTotal }}</span>
+
+                        @if ($variantCount > 1)
+                            <span
+                                aria-hidden="true"
+                                x-bind:class="show ? 'opacity-100' : 'opacity-0'"
+                                class="pointer-events-none absolute bottom-3 right-3 z-10 max-w-[55%] truncate rounded-full bg-neutral/75 px-2.5 py-1 text-xs font-semibold text-neutral-content opacity-0 transition-opacity duration-200"
+                                x-text="label"
+                            >{{ $slideLabels[$startSlide] }}</span>
+                        @endif
+                    </div>
+                @elseif ($photoTotal === 1)
                     <button type="button" data-zoom data-zoom-title="{{ $product->name }}" class="absolute inset-0 cursor-zoom-in" aria-label="Perbesar foto {{ $product->name }}">
-                        <img src="/storage/{{ ltrim($product->image_path, '/') }}" alt="{{ $product->name }}" class="size-full object-contain">
-                        <span class="absolute bottom-3 right-3 grid size-10 place-items-center rounded-full bg-base-100 shadow-md">
-                            <x-shop.icon name="eye" />
-                        </span>
+                        <img src="{{ $galleryUrls[0] }}" alt="{{ $product->name }}" class="size-full object-contain" fetchpriority="high">
                     </button>
                 @else
                     <span class="select-none text-8xl">{{ $product->category->icon ?? '📦' }}</span>
@@ -65,6 +176,7 @@
                         type="button"
                         wire:key="unit-{{ $unit->id }}"
                         wire:click="selectUnit({{ $unit->id }})"
+                        x-on:click="$dispatch('unit-picked', { id: {{ $unit->id }} })"
                         @disabled($unitAvail <= 0)
                         aria-pressed="{{ $isSelected ? 'true' : 'false' }}"
                         class="min-h-12 cursor-pointer rounded-xl border px-3.5 py-2 text-left transition disabled:cursor-not-allowed disabled:border-dashed disabled:opacity-45 {{ $isSelected ? 'border-accent bg-accent/8 ring-1 ring-accent' : 'border-base-300' }}"

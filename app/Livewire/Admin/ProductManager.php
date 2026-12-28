@@ -10,6 +10,7 @@ use App\Services\ImageOptimizerService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
@@ -39,9 +40,8 @@ class ProductManager extends Component
     public int|string $stock_qty = 0;
     public int|string $min_stock_alert = 5;
     public bool $is_active = true;
+    /** Unggahan yang baru masuk; addUnitPhoto() memindahkannya ke satuan yang dipilih. */
     public $photo = null;
-    public ?string $existingImagePath = null;
-    public bool $removeExistingPhoto = false;
 
     // Input stok awal terpandu saat tambah produk baru
     public string $initialStockUnitIndex = 'base';
@@ -158,7 +158,6 @@ class ProductManager extends Component
         $this->correctedStockQty = $product->stock_qty;
         $this->min_stock_alert = $product->min_stock_alert;
         $this->is_active = $product->is_active;
-        $this->existingImagePath = $product->image_path;
 
         $usedUnitIds = OrderItem::whereIn('product_unit_id', $product->units->pluck('id'))
             ->pluck('product_unit_id')
@@ -172,6 +171,8 @@ class ProductManager extends Component
             'price' => (int) $u->price,
             'is_default' => $u->is_default,
             'has_orders' => in_array($u->id, $usedUnitIds, true),
+            'images' => $u->galleryPaths(),
+            'new_photos' => [],
         ])->toArray();
 
         if (empty($this->units)) {
@@ -183,10 +184,66 @@ class ProductManager extends Component
         $this->showProductModal = true;
     }
 
-    public function markRemoveExistingPhoto(): void
+    /**
+     * Memindahkan unggahan terbaru (properti $photo) ke satuan ke-$index, setelah dicek format, ukuran, dan batas 3 foto.
+     * Foto baru baru disimpan ke disk saat tombol Simpan ditekan.
+     */
+    public function addUnitPhoto(int $index): void
     {
-        $this->removeExistingPhoto = true;
-        $this->photo = null;
+        $photo = $this->photo;
+        $this->reset('photo');
+
+        if (! $photo || ! isset($this->units[$index])) {
+            return;
+        }
+
+        $errorKey = "units.{$index}.photos";
+        $this->resetErrorBag($errorKey);
+
+        $total = count($this->units[$index]['images'] ?? []) + count($this->units[$index]['new_photos'] ?? []);
+        if ($total >= ProductUnit::MAX_PHOTOS) {
+            $this->addError($errorKey, 'Maksimal ' . ProductUnit::MAX_PHOTOS . ' foto per satuan. Hapus salah satu dulu.');
+
+            return;
+        }
+
+        $check = Validator::make(['photo' => $photo], [
+            'photo' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ], [
+            'photo.image' => 'File harus berupa foto.',
+            'photo.mimes' => 'Format foto harus JPG, PNG, atau WebP.',
+            'photo.max' => 'Ukuran foto maksimal 2 MB.',
+        ]);
+
+        if ($check->fails()) {
+            $this->addError($errorKey, $check->errors()->first('photo'));
+
+            return;
+        }
+
+        $this->units[$index]['new_photos'][] = $photo;
+    }
+
+    public function removeUnitSavedPhoto(int $unitIndex, int $photoIndex): void
+    {
+        if (! isset($this->units[$unitIndex]['images'][$photoIndex])) {
+            return;
+        }
+
+        unset($this->units[$unitIndex]['images'][$photoIndex]);
+        $this->units[$unitIndex]['images'] = array_values($this->units[$unitIndex]['images']);
+        $this->resetErrorBag("units.{$unitIndex}.photos");
+    }
+
+    public function removeUnitNewPhoto(int $unitIndex, int $photoIndex): void
+    {
+        if (! isset($this->units[$unitIndex]['new_photos'][$photoIndex])) {
+            return;
+        }
+
+        unset($this->units[$unitIndex]['new_photos'][$photoIndex]);
+        $this->units[$unitIndex]['new_photos'] = array_values($this->units[$unitIndex]['new_photos']);
+        $this->resetErrorBag("units.{$unitIndex}.photos");
     }
 
     public function addUnitRow(): void
@@ -252,7 +309,6 @@ class ProductManager extends Component
             'search_keywords' => ['nullable', 'string', 'max:255'],
             'base_unit' => ['required', 'string', 'max:30'],
             'min_stock_alert' => ['required', 'integer', 'min:0'],
-            'photo' => ['nullable', 'image', 'max:2048'],
             'units' => ['required', 'array', 'min:1'],
             'units.*.unit_name' => ['required', 'string', 'max:60'],
             'units.*.conversion_qty' => ['required', 'integer', 'min:1'],
@@ -284,97 +340,129 @@ class ProductManager extends Component
             $this->units[0]['is_default'] = true;
         }
 
-        DB::transaction(function () use ($imageOptimizer) {
-            $imagePath = $this->existingImagePath;
+        // Batas foto dicek ulang di server; jalur lama diverifikasi terhadap database di dalam transaksi.
+        foreach ($this->units as $i => $row) {
+            if (count($row['images'] ?? []) + count($row['new_photos'] ?? []) > ProductUnit::MAX_PHOTOS) {
+                $this->addError("units.{$i}.photos", 'Maksimal ' . ProductUnit::MAX_PHOTOS . ' foto per satuan.');
 
-            if ($this->removeExistingPhoto && $imagePath) {
-                Storage::disk('public')->delete($imagePath);
-                $imagePath = null;
+                return;
             }
+        }
 
-            if ($this->photo) {
-                if ($imagePath) {
-                    Storage::disk('public')->delete($imagePath);
-                }
-                $imagePath = $imageOptimizer->storeOptimized($this->photo, 'products', 1024, 80);
-            }
+        $storedNow = [];   // berkas baru, dihapus bila penyimpanan gagal
+        $toDelete = [];    // berkas lama yang dibuang, dihapus setelah commit
 
-            $slug = $this->generateUniqueSlug($this->name, $this->editingProductId);
+        try {
+            DB::transaction(function () use ($imageOptimizer, &$storedNow, &$toDelete) {
+                $slug = $this->generateUniqueSlug($this->name, $this->editingProductId);
 
-            if (! $this->editingProductId) {
-                $initialStock = $this->getComputedInitialStock();
+                if (! $this->editingProductId) {
+                    $initialStock = $this->getComputedInitialStock();
 
-                $product = Product::create([
-                    'category_id' => $this->category_id,
-                    'name' => trim($this->name),
-                    'slug' => $slug,
-                    'description' => trim($this->description) !== '' ? trim($this->description) : null,
-                    'search_keywords' => $this->normalizedKeywords(),
-                    'image_path' => $imagePath,
-                    'base_unit' => strtolower(trim($this->base_unit)),
-                    'stock_qty' => $initialStock,
-                    'min_stock_alert' => (int) $this->min_stock_alert,
-                    'is_active' => $this->is_active,
-                ]);
+                    $product = Product::create([
+                        'category_id' => $this->category_id,
+                        'name' => trim($this->name),
+                        'slug' => $slug,
+                        'description' => trim($this->description) !== '' ? trim($this->description) : null,
+                        'search_keywords' => $this->normalizedKeywords(),
+                        'base_unit' => strtolower(trim($this->base_unit)),
+                        'stock_qty' => $initialStock,
+                        'min_stock_alert' => (int) $this->min_stock_alert,
+                        'is_active' => $this->is_active,
+                    ]);
 
-                if ($initialStock > 0) {
-                    $product->recordStockLog('initial', $initialStock, null, 'Stok awal produk baru');
-                }
-            } else {
-                $product = Product::lockForUpdate()->findOrFail($this->editingProductId);
-                $oldStock = (int) $product->stock_qty;
-                $newStock = $this->enableStockCorrection ? (int) $this->correctedStockQty : $oldStock;
-
-                $product->update([
-                    'category_id' => $this->category_id,
-                    'name' => trim($this->name),
-                    'slug' => $slug,
-                    'description' => trim($this->description) !== '' ? trim($this->description) : null,
-                    'search_keywords' => $this->normalizedKeywords(),
-                    'image_path' => $imagePath,
-                    'stock_qty' => $newStock,
-                    'min_stock_alert' => (int) $this->min_stock_alert,
-                    'is_active' => $this->is_active,
-                ]);
-
-                if ($this->enableStockCorrection && $newStock !== $oldStock) {
-                    $diff = $newStock - $oldStock;
-                    $product->recordStockLog('adjustment', $diff, null, trim($this->correctionReason));
-                }
-            }
-
-            $keptIds = [];
-
-            foreach ($this->units as $unitData) {
-                if (! empty($unitData['id'])) {
-                    $unit = ProductUnit::where('product_id', $product->id)->find($unitData['id']);
-                    if ($unit) {
-                        $unit->update([
-                            'unit_name' => trim($unitData['unit_name']),
-                            'conversion_qty' => (int) $unitData['conversion_qty'],
-                            'price' => (float) $unitData['price'],
-                            'is_default' => (bool) $unitData['is_default'],
-                        ]);
-                        $keptIds[] = $unit->id;
+                    if ($initialStock > 0) {
+                        $product->recordStockLog('initial', $initialStock, null, 'Stok awal produk baru');
                     }
                 } else {
-                    $newUnit = $product->units()->create([
+                    $product = Product::lockForUpdate()->findOrFail($this->editingProductId);
+                    $oldStock = (int) $product->stock_qty;
+                    $newStock = $this->enableStockCorrection ? (int) $this->correctedStockQty : $oldStock;
+
+                    $product->update([
+                        'category_id' => $this->category_id,
+                        'name' => trim($this->name),
+                        'slug' => $slug,
+                        'description' => trim($this->description) !== '' ? trim($this->description) : null,
+                        'search_keywords' => $this->normalizedKeywords(),
+                        'stock_qty' => $newStock,
+                        'min_stock_alert' => (int) $this->min_stock_alert,
+                        'is_active' => $this->is_active,
+                    ]);
+
+                    if ($this->enableStockCorrection && $newStock !== $oldStock) {
+                        $diff = $newStock - $oldStock;
+                        $product->recordStockLog('adjustment', $diff, null, trim($this->correctionReason));
+                    }
+                }
+
+                $keptIds = [];
+                $coverCandidates = []; // [is_default, urutan, jalur foto pertama]
+
+                foreach ($this->units as $position => $unitData) {
+                    $existing = ! empty($unitData['id'])
+                        ? ProductUnit::where('product_id', $product->id)->find($unitData['id'])
+                        : null;
+
+                    // Foto lama hanya dipercaya bila memang tercatat di database untuk satuan ini.
+                    $originalPaths = $existing ? $existing->galleryPaths() : [];
+                    $kept = array_values(array_intersect($unitData['images'] ?? [], $originalPaths));
+
+                    $uploaded = [];
+                    foreach (($unitData['new_photos'] ?? []) as $newPhoto) {
+                        $uploaded[] = $storedNow[] = $imageOptimizer->storeOptimized($newPhoto, 'products', 1024, 80);
+                    }
+
+                    $images = array_slice([...$kept, ...$uploaded], 0, ProductUnit::MAX_PHOTOS);
+                    $toDelete = [...$toDelete, ...array_diff($originalPaths, $kept)];
+
+                    $attributes = [
                         'unit_name' => trim($unitData['unit_name']),
                         'conversion_qty' => (int) $unitData['conversion_qty'],
                         'price' => (float) $unitData['price'],
                         'is_default' => (bool) $unitData['is_default'],
-                    ]);
-                    $keptIds[] = $newUnit->id;
+                        'images' => $images ?: null,
+                    ];
+
+                    if ($existing) {
+                        $existing->update($attributes);
+                        $unit = $existing;
+                    } else {
+                        $unit = $product->units()->create($attributes);
+                    }
+
+                    $keptIds[] = $unit->id;
+                    if ($images) {
+                        $coverCandidates[] = [(bool) $unitData['is_default'], $position, $images[0]];
+                    }
                 }
+
+                // Satuan yang dihapus ikut membuang fotonya (setelah commit).
+                foreach ($product->units()->whereNotIn('id', $keptIds)->get() as $removed) {
+                    $toDelete = [...$toDelete, ...$removed->galleryPaths()];
+                }
+                $product->units()->whereNotIn('id', $keptIds)->delete();
+
+                // Foto sampul katalog = foto pertama satuan utama; bila kosong, foto pertama satuan lain.
+                usort($coverCandidates, fn($a, $b) => [$b[0], $a[1]] <=> [$a[0], $b[1]]);
+                $product->update(['image_path' => $coverCandidates[0][2] ?? null]);
+
+                \App\Models\AdminAuditLog::record($this->editingProductId ? 'product.updated' : 'product.created', $product, [], [
+                    'name' => $product->name,
+                    'units' => collect($this->units)->map(fn($u) => ($u['unit_name'] ?? '') . '=' . ($u['price'] ?? ''))->values()->all(),
+                ]);
+            });
+        } catch (\Throwable $e) {
+            if ($storedNow) {
+                Storage::disk('public')->delete($storedNow);
             }
 
-            $product->units()->whereNotIn('id', $keptIds)->delete();
+            throw $e;
+        }
 
-            \App\Models\AdminAuditLog::record($this->editingProductId ? 'product.updated' : 'product.created', $product, [], [
-                'name' => $product->name,
-                'units' => collect($this->units)->map(fn($u) => ($u['unit_name'] ?? '') . '=' . ($u['price'] ?? ''))->values()->all(),
-            ]);
-        });
+        if ($toDelete) {
+            Storage::disk('public')->delete(array_values(array_unique($toDelete)));
+        }
 
         \Illuminate\Support\Facades\Cache::forget('hemat_product_ids');
         \Illuminate\Support\Facades\Cache::forget(\App\Services\HomeHighlightService::CACHE_KEY);
@@ -576,8 +664,6 @@ class ProductManager extends Component
             'description',
             'search_keywords',
             'photo',
-            'existingImagePath',
-            'removeExistingPhoto',
             'units',
             'enableStockCorrection',
             'correctionReason',

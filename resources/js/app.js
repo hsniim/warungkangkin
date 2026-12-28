@@ -32,16 +32,26 @@ window.warungCompressImage = function (file, maxDimension = 1280, quality = 0.78
             const ctx = canvas.getContext('2d');
             ctx.drawImage(img, 0, 0, width, height);
 
+            // WebP lebih ringan; peramban yang belum bisa menyandikan WebP otomatis memakai JPEG.
+            const finish = (blob, type) => {
+                if (!blob) {
+                    resolve(file);
+                    return;
+                }
+                const ext = type === 'image/webp' ? '.webp' : '.jpg';
+                const cleanName = file.name.replace(/\.[^/.]+$/, '') + ext;
+                resolve(new File([blob], cleanName, { type, lastModified: Date.now() }));
+            };
+
             canvas.toBlob(
                 (blob) => {
-                    if (!blob) {
-                        resolve(file);
+                    if (blob && blob.type === 'image/webp') {
+                        finish(blob, 'image/webp');
                         return;
                     }
-                    const cleanName = file.name.replace(/\.[^/.]+$/, '') + '.jpg';
-                    resolve(new File([blob], cleanName, { type: 'image/jpeg', lastModified: Date.now() }));
+                    canvas.toBlob((jpeg) => finish(jpeg, 'image/jpeg'), 'image/jpeg', quality);
                 },
-                'image/jpeg',
+                'image/webp',
                 quality
             );
         };
@@ -104,7 +114,24 @@ window.warungSaveImage = async function (url, filename = 'qris.png') {
     try {
         const response = await fetch(url, { credentials: 'same-origin' });
         if (!response.ok) throw new Error('fetch');
-        const blob = await response.blob();
+        let blob = await response.blob();
+
+        // Gambar tersimpan sebagai WebP; diubah ke PNG agar semua galeri dan aplikasi pembayaran bisa membacanya.
+        if (blob.type === 'image/webp') {
+            try {
+                const bitmap = await createImageBitmap(blob);
+                const canvas = document.createElement('canvas');
+                canvas.width = bitmap.width;
+                canvas.height = bitmap.height;
+                canvas.getContext('2d').drawImage(bitmap, 0, 0);
+                bitmap.close?.();
+                const png = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+                if (png) blob = png;
+            } catch {
+                filename = filename.replace(/\.png$/i, '.webp');
+            }
+        }
+
         const file = new File([blob], filename, { type: blob.type || 'image/png' });
         const mobile = /android|iphone|ipad|ipod/i.test(navigator.userAgent);
 
@@ -148,7 +175,26 @@ document.addEventListener('livewire:init', () => {
 });
 
 // 5. Status buka/tutup keranjang disimpan global agar tetap terdefinisi saat halaman berganti
-document.addEventListener('alpine:init', () => Alpine.store('cart', { open: false }));
+// Jumlah barang di keranjang disimpan satu kali di memori (n) supaya badge di mana pun selalu sama,
+// termasuk saat kembali ke halaman lama yang diambil dari cache navigasi (yang menyimpan angka basi).
+document.addEventListener('alpine:init', () => Alpine.store('cart', { open: false, n: Number(document.body?.dataset.cartCount || 0) }));
+window.addEventListener('cart-updated', (event) => {
+    const cart = window.Alpine?.store('cart');
+    if (cart) cart.n = Number(event.detail?.totalItems ?? 0);
+});
+let cartNavBack = false;
+window.addEventListener('popstate', () => (cartNavBack = true));
+document.addEventListener('livewire:navigated', () => {
+    const cart = window.Alpine?.store('cart');
+    // Halaman yang baru diambil dari server membawa angka terbaru; halaman cache (tombol kembali) tidak.
+    if (cart && !cartNavBack) cart.n = Number(document.body?.dataset.cartCount || 0);
+    // Halaman cache (tombol kembali) membawa isi keranjang lama: segarkan lebih dulu, sebelum keranjang dibuka.
+    if (cart && cartNavBack) {
+        const drawer = document.querySelector('[data-cart-drawer]');
+        if (drawer && Number(drawer.dataset.count) !== cart.n) setTimeout(() => window.Livewire?.dispatch('cart-updated', { totalItems: cart.n }), 0);
+    }
+    cartNavBack = false;
+});
 document.addEventListener('livewire:navigating', () => (Alpine.store('cart').open = false));
 
 // 5b. Tombol kembali pintar (a[data-smart-back]): bila pembeli sudah berpindah halaman di dalam warung,
@@ -371,18 +417,208 @@ window.warungOrderReady = function (code) {
     }
 };
 
-// 11. Pembesar foto: semua elemen ber-atribut data-zoom membukanya
+// 11. Pembesar foto layar penuh: semua elemen ber-atribut data-zoom membukanya.
+// Bila elemen membawa data-zoom-gallery (daftar URL JSON) dan data-zoom-index, foto bisa digeser antarfoto.
 document.addEventListener('alpine:init', () => {
     Alpine.store('photo', {
-        src: null,
         title: 'Foto',
-        open(src, title) {
+        list: [],
+        index: 0,
+        open(src, title, list = [], index = 0) {
             this.title = title || 'Foto';
-            this.src = src;
+            this.list = Array.isArray(list) && list.length ? list : src ? [src] : [];
+            this.index = Math.min(Math.max(index, 0), Math.max(this.list.length - 1, 0));
         },
         close() {
-            this.src = null;
+            this.list = [];
         },
+    });
+
+    // Gestur: geser untuk pindah foto, cubit untuk zoom, ketuk 2x untuk zoom masuk/keluar, seret untuk menggeser saat zoom.
+    // Semua perubahan tampilan langsung ke elemen (tanpa reaktivitas) agar tetap mulus di HP murah.
+    Alpine.data('photoStage', () => {
+        const MAX_SCALE = 4;
+        const DOUBLE_TAP_SCALE = 2.5;
+        const st = { i: 0, s: 1, x: 0, y: 0, drag: 0, axis: null, pointers: new Map(), pinch: null, down: null, lastTap: null };
+        const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+
+        return {
+            onResize: null,
+
+            init() {
+                const photo = Alpine.store('photo');
+                st.i = photo.index;
+                st.s = 1; st.x = 0; st.y = 0; st.drag = 0; st.axis = null;
+                st.pointers.clear(); st.pinch = null; st.down = null; st.lastTap = null;
+
+                this.$refs.stage.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    this.zoomAt(this.rel(e), st.s * (e.deltaY < 0 ? 1.18 : 1 / 1.18));
+                    this.render(false);
+                }, { passive: false });
+
+                this.onResize = () => { this.clampPan(); this.render(false); };
+                window.addEventListener('resize', this.onResize);
+                this.$nextTick(() => this.render(false));
+            },
+
+            destroy() {
+                window.removeEventListener('resize', this.onResize);
+            },
+
+            box() { return this.$refs.stage.getBoundingClientRect(); },
+            img() { return this.$refs.track.querySelectorAll('img')[st.i]; },
+            rel(point) { const b = this.box(); return { x: point.clientX - b.left - b.width / 2, y: point.clientY - b.top - b.height / 2 }; },
+
+            // Seberapa jauh foto boleh digeser agar tepinya tidak lepas dari layar.
+            limits(scale) {
+                const b = this.box();
+                const img = this.img();
+                const nw = img?.naturalWidth || b.width;
+                const nh = img?.naturalHeight || b.height;
+                const fit = Math.min(b.width / nw, b.height / nh);
+                return { x: Math.max(0, (nw * fit * scale - b.width) / 2), y: Math.max(0, (nh * fit * scale - b.height) / 2) };
+            },
+            clampPan() {
+                const m = this.limits(st.s);
+                st.x = clamp(st.x, -m.x, m.x);
+                st.y = clamp(st.y, -m.y, m.y);
+            },
+
+            render(animate) {
+                const b = this.box();
+                const track = this.$refs.track;
+                track.style.transition = animate ? 'transform .25s ease-out' : 'none';
+                track.style.transform = `translate3d(${-st.i * b.width + st.drag}px,0,0)`;
+                const img = this.img();
+                if (img) {
+                    img.style.transition = animate ? 'transform .22s ease-out' : 'none';
+                    img.style.transform = `translate3d(${st.x}px,${st.y}px,0) scale(${st.s})`;
+                }
+            },
+
+            // Zoom dengan titik (c) tetap berada di bawah jari/kursor.
+            zoomAt(c, scale) {
+                const next = clamp(scale, 1, MAX_SCALE);
+                const k = next / st.s;
+                st.x = c.x - (c.x - st.x) * k;
+                st.y = c.y - (c.y - st.y) * k;
+                st.s = next;
+                if (next === 1) { st.x = 0; st.y = 0; }
+                this.clampPan();
+            },
+
+            goTo(index) {
+                const photo = Alpine.store('photo');
+                const next = clamp(index, 0, photo.list.length - 1);
+                if (next !== st.i) {
+                    this.$refs.track.querySelectorAll('img').forEach((el) => { el.style.transform = ''; });
+                    st.i = next; st.s = 1; st.x = 0; st.y = 0;
+                    photo.index = next;
+                }
+                st.drag = 0;
+                this.render(true);
+            },
+            step(direction) { this.goTo(st.i + direction); },
+
+            down(e) {
+                if (e.pointerType === 'mouse' && e.button !== 0) return;
+                this.$refs.stage.setPointerCapture?.(e.pointerId);
+                st.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+                if (st.pointers.size === 2) {
+                    const [a, b] = [...st.pointers.values()];
+                    const c = this.rel({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+                    st.pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: st.s, px: (c.x - st.x) / st.s, py: (c.y - st.y) / st.s };
+                    st.down = null; st.axis = null; st.drag = 0;
+                } else if (st.pointers.size === 1) {
+                    st.down = { x: e.clientX, y: e.clientY, t: Date.now(), ox: st.x, oy: st.y, moved: false };
+                    st.axis = null;
+                }
+            },
+
+            move(e) {
+                if (!st.pointers.has(e.pointerId)) return;
+                st.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+                if (st.pinch && st.pointers.size >= 2) {
+                    const [a, b] = [...st.pointers.values()];
+                    const dist = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+                    const c = this.rel({ clientX: (a.x + b.x) / 2, clientY: (a.y + b.y) / 2 });
+                    st.s = clamp(st.pinch.s * (dist / st.pinch.dist), 1, MAX_SCALE);
+                    st.x = c.x - st.pinch.px * st.s;
+                    st.y = c.y - st.pinch.py * st.s;
+                    this.clampPan();
+                    this.render(false);
+                    return;
+                }
+
+                const d = st.down;
+                if (!d || st.pointers.size !== 1) return;
+                const dx = e.clientX - d.x;
+                const dy = e.clientY - d.y;
+                if (Math.hypot(dx, dy) > 8) d.moved = true;
+
+                if (st.s > 1) {
+                    st.x = d.ox + dx;
+                    st.y = d.oy + dy;
+                    this.clampPan();
+                    this.render(false);
+                    return;
+                }
+
+                if (!st.axis && d.moved) st.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+                if (st.axis === 'x') {
+                    const last = Alpine.store('photo').list.length - 1;
+                    const atEdge = (st.i === 0 && dx > 0) || (st.i === last && dx < 0);
+                    st.drag = atEdge ? dx * 0.3 : dx;
+                    this.render(false);
+                }
+            },
+
+            up(e) {
+                if (!st.pointers.has(e.pointerId)) return;
+                st.pointers.delete(e.pointerId);
+
+                if (st.pinch) {
+                    // Cubitan selesai: satu jari yang tersisa melanjutkan sebagai geser, tanpa lompatan.
+                    if (st.pointers.size === 1) {
+                        const [rest] = [...st.pointers.values()];
+                        st.down = { x: rest.x, y: rest.y, t: Date.now(), ox: st.x, oy: st.y, moved: true };
+                    }
+                    if (st.pointers.size === 0) st.pinch = null;
+                    if (st.s < 1.03) { st.s = 1; st.x = 0; st.y = 0; }
+                    this.render(true);
+                    return;
+                }
+
+                const d = st.down;
+                if (st.pointers.size > 0 || !d) return;
+                st.down = null;
+                const elapsed = Date.now() - d.t;
+
+                if (st.axis === 'x') {
+                    const b = this.box();
+                    const fast = Math.abs(st.drag) > 30 && Math.abs(st.drag) / Math.max(elapsed, 1) > 0.5;
+                    const far = Math.abs(st.drag) > Math.max(50, b.width * 0.18);
+                    this.goTo(st.i + (fast || far ? (st.drag < 0 ? 1 : -1) : 0));
+                    st.axis = null;
+                    return;
+                }
+                st.axis = null;
+
+                if (!d.moved && elapsed < 350) {
+                    const now = Date.now();
+                    const prev = st.lastTap;
+                    if (prev && now - prev.t < 320 && Math.hypot(e.clientX - prev.x, e.clientY - prev.y) < 36) {
+                        this.zoomAt(this.rel(e), st.s > 1 ? 1 : DOUBLE_TAP_SCALE);
+                        this.render(true);
+                        st.lastTap = null;
+                    } else {
+                        st.lastTap = { t: now, x: e.clientX, y: e.clientY };
+                    }
+                }
+            },
+        };
     });
 });
 document.addEventListener('click', (event) => {
@@ -390,6 +626,12 @@ document.addEventListener('click', (event) => {
     if (!trigger) return;
     event.preventDefault();
     const src = trigger.dataset.zoom || trigger.querySelector('img')?.src;
-    if (src) Alpine.store('photo').open(src, trigger.dataset.zoomTitle);
+    let list = [];
+    try {
+        list = trigger.dataset.zoomGallery ? JSON.parse(trigger.dataset.zoomGallery) : [];
+    } catch {
+        list = [];
+    }
+    if (src || list.length) Alpine.store('photo').open(src, trigger.dataset.zoomTitle, list, Number(trigger.dataset.zoomIndex) || 0);
 });
 document.addEventListener('livewire:navigating', () => window.Alpine?.store('photo')?.close());

@@ -10,7 +10,8 @@ class ImageOptimizerService
 {
       /**
        * Mengoptimalkan dan menyimpan gambar ke disk yang dipilih ('public' = storage/app/public, 'local' = storage/app/private).
-       * Otomatis mengecilkan dimensi serta menghapus metadata EXIF/GPS kamera HP.
+       * Otomatis mengecilkan dimensi, menghapus metadata EXIF/GPS kamera HP, dan menyimpan sebagai WebP
+       * (cadangan JPEG bila GD di server tidak mendukung WebP). Kualitas 100 berarti lossless (mis. QRIS agar kode tetap tajam).
        */
       public function storeOptimized(UploadedFile $file, string $directory, int $maxDimension = 1280, int $quality = 78, string $disk = 'public'): string
       {
@@ -58,19 +59,26 @@ class ImageOptimizerService
 
             imagecopyresampled($canvas, $sourceImage, 0, 0, 0, 0, $newWidth, $newHeight, $origWidth, $origHeight);
 
+            $useWebp = function_exists('imagewebp');
+
             ob_start();
-            imagejpeg($canvas, null, $quality);
-            $optimizedJpeg = ob_get_clean();
+            if ($useWebp) {
+                  $webpQuality = $quality >= 100 && defined('IMG_WEBP_LOSSLESS') ? IMG_WEBP_LOSSLESS : min($quality, 100);
+                  imagewebp($canvas, null, $webpQuality);
+            } else {
+                  imagejpeg($canvas, null, min($quality, 100));
+            }
+            $optimized = ob_get_clean();
 
             imagedestroy($sourceImage);
             imagedestroy($canvas);
 
-            if (! $optimizedJpeg) {
+            if (! $optimized) {
                   return $file->store($directory, $disk);
             }
 
-            $relativePath = trim($directory, '/') . '/' . Str::uuid() . '.jpg';
-            Storage::disk($disk)->put($relativePath, $optimizedJpeg);
+            $relativePath = trim($directory, '/') . '/' . Str::uuid() . ($useWebp ? '.webp' : '.jpg');
+            Storage::disk($disk)->put($relativePath, $optimized);
 
             return $relativePath;
       }
