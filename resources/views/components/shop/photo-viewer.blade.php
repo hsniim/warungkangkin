@@ -22,7 +22,9 @@
             x-on:pointerup="up($event)"
             x-on:pointercancel="up($event)"
         >
-            <div x-ref="track" class="flex size-full will-change-transform">
+            {{-- Posisi awal dipasang saat elemen dibuat (dalam persen), sebelum gambar pertama kali digambar,
+                 supaya membuka foto ke-2 dan seterusnya langsung tepat di fotonya tanpa melintas dari foto 1. --}}
+            <div x-ref="track" x-init="$el.style.transform = 'translate3d(' + (-$store.photo.index * 100) + '%,0,0)'" class="flex size-full will-change-transform">
                 <template x-for="(url, i) in $store.photo.list" x-bind:key="url">
                     <div class="grid size-full shrink-0 place-items-center overflow-hidden" role="group" x-bind:aria-label="'Foto ' + (i + 1) + ' dari ' + $store.photo.list.length">
                         <img x-bind:src="url" x-bind:alt="$store.photo.title" draggable="false" class="size-full select-none object-contain will-change-transform [-webkit-user-drag:none]">

@@ -188,6 +188,11 @@ document.addEventListener('livewire:navigated', () => {
     const cart = window.Alpine?.store('cart');
     // Halaman yang baru diambil dari server membawa angka terbaru; halaman cache (tombol kembali) tidak.
     if (cart && !cartNavBack) cart.n = Number(document.body?.dataset.cartCount || 0);
+    // Halaman cache (tombol kembali) membawa isi keranjang lama: segarkan lebih dulu, sebelum keranjang dibuka.
+    if (cart && cartNavBack) {
+        const drawer = document.querySelector('[data-cart-drawer]');
+        if (drawer && Number(drawer.dataset.count) !== cart.n) setTimeout(() => window.Livewire?.dispatch('cart-updated', { totalItems: cart.n }), 0);
+    }
     cartNavBack = false;
 });
 document.addEventListener('livewire:navigating', () => (Alpine.store('cart').open = false));
