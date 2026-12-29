@@ -1,9 +1,9 @@
 <div>
-    <x-shop.appbar :title="$user ? 'Akun saya' : 'Akun'" :back="route('home')">
+    <x-shop.appbar :title="$user ? 'Akun saya' : 'Akun'" :back="route('home')" max-class="lg:max-w-4xl">
         <x-shop.top-actions />
     </x-shop.appbar>
 
-    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
+    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3 lg:max-w-4xl lg:columns-2 lg:gap-x-4 lg:space-y-0 lg:[&>*]:mb-3 lg:[&>*]:break-inside-avoid">
         @unless ($user)
             {{-- Tamu: tetap bisa memantau pesanan di perangkat ini, dan diajak masuk atau daftar --}}
             <section class="shop-block">

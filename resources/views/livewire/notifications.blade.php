@@ -10,11 +10,11 @@
 @endphp
 
 <div>
-    <x-shop.appbar title="Notifikasi" :back="$backUrl" :smart-back="true">
+    <x-shop.appbar title="Notifikasi" :back="$backUrl" :smart-back="true" max-class="lg:max-w-3xl">
         <x-shop.contact-button />
     </x-shop.appbar>
 
-    <div class="mx-auto max-w-xl px-3 pb-6 pt-3 sm:px-0">
+    <div class="mx-auto max-w-xl px-3 pb-6 pt-3 sm:px-0 lg:max-w-3xl">
         @if ($items->isEmpty())
             <div class="rounded-2xl bg-base-100 px-6 py-12 text-center">
                 <span class="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-base-200 text-base-content/50">

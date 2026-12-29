@@ -1,11 +1,11 @@
 <div class="pb-28">
-    <x-shop.appbar :title="$product->name" :back="$backUrl" :smart-back="true">
+    <x-shop.appbar :title="$product->name" :back="$backUrl" :smart-back="true" :wide="true">
         <x-shop.cart-button />
     </x-shop.appbar>
 
-    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
+    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3 lg:grid lg:max-w-5xl lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] lg:items-start lg:gap-x-6 lg:gap-y-4 lg:space-y-0 lg:px-4 lg:pt-0 xl:max-w-7xl xl:grid-cols-[minmax(0,32rem)_minmax(0,1fr)]">
         {{-- 1. Foto, harga, nama, rating --}}
-        <section class="overflow-hidden bg-base-100 sm:rounded-2xl">
+        <section class="overflow-hidden bg-base-100 sm:rounded-2xl lg:contents">
             @php
                 // Foto digabung menurut varian (satuan) berurutan; tiap varian maksimal 3 foto.
                 $slides = $product->gallerySlides();
@@ -21,7 +21,7 @@
                 }
                 $startSlide = $firstSlideOfUnit[$selectedUnitId] ?? 0;
             @endphp
-            <div class="relative grid aspect-square max-h-[46dvh] w-full place-items-center bg-base-200">
+            <div class="relative grid aspect-square max-h-[46dvh] w-full place-items-center bg-base-200 lg:col-start-1 lg:row-span-3 lg:max-h-none lg:overflow-hidden lg:rounded-2xl">
                 @if ($photoTotal > 1)
                     {{-- Geser untuk melihat foto lain. Penanda muncul hanya saat digeser, lalu hilang sendiri 2 detik setelah berhenti:
                          kiri bawah = nomor foto, kanan bawah = nama varian dari foto yang sedang terlihat. --}}
@@ -130,15 +130,15 @@
                 @endif
             </div>
 
-            <div class="px-4 py-4">
+            <div class="px-4 py-4 lg:col-start-2 lg:rounded-2xl lg:bg-base-100 lg:p-5">
                 @if ($selectedUnit)
                     <p class="flex items-baseline gap-1.5">
-                        <span class="text-2xl font-extrabold tracking-tight">Rp{{ number_format($selectedUnit->price, 0, ',', '.') }}</span>
+                        <span class="text-2xl font-extrabold tracking-tight lg:text-3xl">Rp{{ number_format($selectedUnit->price, 0, ',', '.') }}</span>
                         <span class="text-sm text-base-content/55">per {{ $selectedUnit->unit_name }}</span>
                     </p>
                 @endif
 
-                <h2 class="mt-1.5 text-[15px] font-medium leading-snug">{{ $product->name }}</h2>
+                <h2 class="mt-1.5 text-[15px] font-medium leading-snug lg:text-xl lg:font-bold">{{ $product->name }}</h2>
 
                 <div class="mt-3 flex flex-wrap items-center gap-2 text-xs">
                     <a href="#ulasan" class="inline-flex h-7 items-center gap-1 rounded-lg border border-base-300 px-2 font-semibold">
@@ -163,7 +163,7 @@
         </section>
 
         {{-- 2. Pilih kemasan & jumlah --}}
-        <section class="shop-block">
+        <section class="shop-block lg:col-start-2">
             <h3 class="shop-title">Pilih kemasan</h3>
 
             <div class="mt-3 flex flex-wrap gap-2">
@@ -221,7 +221,7 @@
         </section>
 
         {{-- 3. Detail produk --}}
-        <section class="shop-block">
+        <section class="shop-block lg:col-start-2">
             <h3 class="shop-title">Detail produk</h3>
 
             <dl class="mt-2 divide-y divide-base-300 text-[13px]">
@@ -239,7 +239,7 @@
         </section>
 
         {{-- 4. Ulasan pembeli --}}
-        <section id="ulasan" class="shop-block scroll-mt-16">
+        <section id="ulasan" class="shop-block scroll-mt-20 lg:col-span-2">
             <div class="flex items-center justify-between gap-2">
                 <h3 class="shop-title">Ulasan pembeli</h3>
                 @if ($product->reviews_count > 0)
@@ -376,7 +376,7 @@
 
     {{-- Bar aksi menempel di bawah --}}
     <div class="shop-bottombar">
-        <div class="mx-auto flex max-w-xl gap-2.5">
+        <div class="mx-auto flex max-w-xl gap-2.5 lg:max-w-xl">
             @php
                 $store = \App\Models\StoreSetting::current();
                 $wa = preg_replace('/^0/', '62', preg_replace('/\D+/', '', $store->whatsapp_number));

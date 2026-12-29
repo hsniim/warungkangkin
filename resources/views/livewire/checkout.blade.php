@@ -4,11 +4,11 @@
 @endphp
 
 <div class="pb-28">
-    <x-shop.appbar :title="$mode === 'express' ? 'Beli langsung' : 'Checkout'" :back="route('home')">
+    <x-shop.appbar :title="$mode === 'express' ? 'Beli langsung' : 'Checkout'" :back="route('home')" max-class="lg:max-w-5xl">
         <x-shop.top-actions />
     </x-shop.appbar>
 
-    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
+    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3 lg:max-w-5xl">
         {{-- Hasil dari tautan balik WhatsApp --}}
         @if (session('success'))
             <div role="status" class="flex gap-2.5 bg-accent/10 px-4 py-3 text-[13px] font-semibold text-primary sm:rounded-2xl">
@@ -50,7 +50,7 @@
             @endif
         </section>
 
-        <form id="checkout-form" wire:submit="reviewBeforeOrder" class="space-y-2 sm:space-y-3" novalidate>
+        <form id="checkout-form" wire:submit="reviewBeforeOrder" class="space-y-2 sm:space-y-3 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-x-4 lg:gap-y-3 lg:space-y-0 xl:grid-cols-[minmax(0,1fr)_26rem] lg:[&>*:not(:last-child)]:col-start-1" novalidate>
             {{-- Data pengambil --}}
             <section class="shop-block space-y-4">
                 <div class="flex items-center justify-between gap-3">
@@ -202,8 +202,8 @@
                 </div>
             </fieldset>
 
-            {{-- Ringkasan --}}
-            <section class="shop-block">
+            {{-- Ringkasan: di desktop berada di kolom kanan dan ikut tergulir --}}
+            <section class="shop-block lg:sticky lg:top-20 lg:col-start-2 lg:row-start-1 lg:row-span-3">
                 <h2 class="shop-title">Ringkasan belanja</h2>
 
                 <div class="mt-1 divide-y divide-base-300">
@@ -227,7 +227,7 @@
     </div>
 
     <div class="shop-bottombar">
-        <div class="mx-auto flex max-w-xl items-center gap-4">
+        <div class="mx-auto flex max-w-xl items-center gap-4 lg:max-w-5xl">
             <div class="min-w-0 flex-1">
                 <p class="text-xs text-base-content/60">Total bayar</p>
                 <p class="text-lg font-extrabold leading-tight">{{ $total }}</p>

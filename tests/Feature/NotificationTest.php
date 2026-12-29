@@ -144,10 +144,14 @@ class NotificationTest extends TestCase
                         ->assertSee('aria-label="Notifikasi"', false);
             }
 
-            $this->get('/produk/' . $product->slug)->assertOk()
-                  ->assertSee('aria-label="Buka keranjang"', false)
-                  ->assertDontSee('aria-label="Notifikasi"', false)
-                  ->assertDontSee('aria-label="Hubungi admin lewat WhatsApp"', false);
+            // Header desktop (md ke atas) selalu lengkap; bar halaman ponsel di detail produk hanya memuat keranjang
+            $html = $this->get('/produk/' . $product->slug)->assertOk()->getContent();
+            $this->assertStringContainsString('data-desktop-header', $html);
+
+            $mobile = preg_replace('#<header[^>]*data-desktop-header.*?</header>#s', '', $html);
+            $this->assertStringContainsString('aria-label="Buka keranjang"', $mobile);
+            $this->assertStringNotContainsString('aria-label="Notifikasi"', $mobile);
+            $this->assertStringNotContainsString('aria-label="Hubungi admin lewat WhatsApp"', $mobile);
       }
 
       public function test_empty_state_and_old_notifications_are_pruned(): void

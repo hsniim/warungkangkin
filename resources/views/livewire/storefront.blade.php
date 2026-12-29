@@ -4,7 +4,7 @@
 
 <div>
     {{-- Header: identitas warung + pencarian yang selalu terjangkau --}}
-    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100">
+    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100 md:hidden">
         <div class="mx-auto max-w-5xl px-4 pb-3 pt-3">
             <div class="flex items-center gap-2">
                 <a href="{{ route('home') }}" wire:navigate class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white" aria-label="Beranda">
@@ -71,7 +71,7 @@
         </div>
     </header>
 
-    <div class="mx-auto max-w-5xl">
+    <div class="mx-auto max-w-5xl xl:max-w-7xl">
         {{-- Banner Status Operasional Warung --}}
         <x-shop.store-notice :info="$slotInfo" />
 
@@ -80,7 +80,7 @@
 
         {{-- Beli Lagi: hanya tampil bila pembeli pernah memesan --}}
         @if ($recentUnits->isNotEmpty())
-            <section class="mt-3 bg-base-100 py-3 sm:mx-4 sm:rounded-2xl" aria-label="Beli lagi">
+            <section class="mt-3 bg-base-100 py-3 sm:mx-4 sm:rounded-2xl lg:mt-4 lg:py-4" aria-label="Beli lagi">
                 <div class="flex items-center justify-between gap-3 px-4">
                     <h2 class="text-[15px] font-extrabold">Beli Lagi</h2>
                     <button type="button" wire:click="addAllRecent" wire:loading.attr="disabled" wire:target="addAllRecent" aria-label="Masukkan semua barang Beli Lagi ke keranjang" class="inline-flex h-8 cursor-pointer items-center gap-1 text-[13px] font-bold text-primary disabled:opacity-50">
@@ -89,7 +89,7 @@
                 </div>
                 <div class="no-scrollbar mt-2.5 flex snap-x gap-2.5 overflow-x-auto scroll-px-4 px-4">
                     @foreach ($recentUnits as $unit)
-                        <a wire:key="recent-{{ $unit->id }}" href="{{ route('products.show', ['product' => $unit->product->slug]) }}" wire:navigate class="w-28 shrink-0 snap-start rounded-xl border border-base-300 p-2 active:opacity-80">
+                        <a wire:key="recent-{{ $unit->id }}" href="{{ route('products.show', ['product' => $unit->product->slug]) }}" wire:navigate class="w-28 shrink-0 snap-start rounded-xl border border-base-300 p-2 transition hover:border-accent/50 active:opacity-80 lg:w-36">
                             <span class="grid aspect-square place-items-center overflow-hidden rounded-lg bg-base-200 text-3xl">
                                 @if ($unit->product->image_path)
                                     <img src="{{ asset('storage/' . $unit->product->image_path) }}" alt="" class="size-full object-cover" loading="lazy" decoding="async">
@@ -107,7 +107,7 @@
 
         {{-- Pintasan: hanya tampil bila hasilnya benar-benar ada --}}
         @if ($home['chips']['bestseller'] || $home['chips']['cheap'] || $home['chips']['saving'])
-            <div class="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3">
+            <div class="no-scrollbar flex gap-2 overflow-x-auto px-4 pt-3 lg:pt-4">
                 @if ($home['chips']['bestseller'])
                     <a href="{{ route('products.index', ['urut' => 'terlaris']) }}" wire:navigate class="shop-chip">Terlaris</a>
                 @endif
@@ -146,8 +146,8 @@
             </div>
         @endif
 
-        <div class="space-y-3 px-4 pt-6">
-            <a href="{{ route('products.index') }}" wire:navigate class="shop-btn shop-btn-primary w-full">Lihat Semua Produk</a>
+        <div class="mx-auto max-w-3xl space-y-3 px-4 pt-6 lg:space-y-5 lg:pt-8">
+            <a href="{{ route('products.index') }}" wire:navigate class="shop-btn shop-btn-primary w-full lg:!flex lg:w-72 lg:mx-auto">Lihat Semua Produk</a>
             <x-shop.request-item-card />
         </div>
     </div>

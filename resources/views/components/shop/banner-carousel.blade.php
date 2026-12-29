@@ -48,7 +48,7 @@
                         role="group"
                         aria-roledescription="slide"
                         aria-label="{{ $loop->iteration }} dari {{ $count }}"
-                        class="block aspect-[12/5] w-full shrink-0 snap-center"
+                        class="block aspect-[12/5] w-full shrink-0 snap-center md:aspect-auto md:h-52 lg:h-60 xl:h-72"
                     >
                         <img
                             src="{{ $banner['src'] }}"
@@ -64,6 +64,14 @@
             </div>
 
             @if ($count > 1)
+                {{-- Panah hanya untuk layar lebar dengan mouse; di ponsel cukup digeser --}}
+                <button type="button" x-on:click="go(i - 1); play()" class="absolute left-3 top-1/2 hidden size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-base-100/90 shadow-md transition hover:bg-base-100 md:grid" aria-label="Banner sebelumnya">
+                    <x-shop.icon name="chevron" class="size-5 rotate-180" />
+                </button>
+                <button type="button" x-on:click="go(i + 1); play()" class="absolute right-3 top-1/2 hidden size-10 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-base-100/90 shadow-md transition hover:bg-base-100 md:grid" aria-label="Banner berikutnya">
+                    <x-shop.icon name="chevron" class="size-5" />
+                </button>
+
                 <div class="absolute inset-x-0 bottom-2 flex justify-center gap-1.5">
                     @foreach ($banners as $banner)
                         <button
@@ -80,7 +88,7 @@
     </section>
 @elseif ($showPlaceholder)
     <section {{ $attributes->class(['px-4 pt-3']) }} aria-label="Contoh tempat banner">
-        <div class="grid aspect-[12/5] w-full place-items-center rounded-2xl border-2 border-dashed border-accent/40 bg-accent/5 px-4 text-center">
+        <div class="grid aspect-[12/5] w-full place-items-center rounded-2xl md:aspect-auto md:h-52 lg:h-60 xl:h-72 border-2 border-dashed border-accent/40 bg-accent/5 px-4 text-center">
             <div>
                 <p class="text-sm font-extrabold text-primary">Tempat banner promo</p>
                 <p class="mt-1 text-xs text-base-content/60">1600 × 667 px (rasio 12:5). Daftarkan gambar di config/warung.php, bagian banners.</p>

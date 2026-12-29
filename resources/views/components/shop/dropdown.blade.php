@@ -34,12 +34,12 @@
         :aria-expanded="open"
         aria-haspopup="listbox"
         @if ($iconOnly) aria-label="{{ $title ?? $label }}" title="{{ $title ?? $label }}" @endif
-        @class(['shop-chip max-w-full', 'w-full justify-between' => $fill && ! $iconOnly, 'size-9 justify-center !gap-0 !px-0' => $iconOnly])
+        @class(['shop-chip max-w-full', 'w-full justify-between' => $fill && ! $iconOnly, 'size-9 justify-center !gap-0 !px-0 md:w-auto md:!gap-1.5 md:!px-3.5' => $iconOnly])
         :class="{{ $btnActive }} && 'shop-chip-active'"
     >
         <span class="flex min-w-0 items-center gap-1.5 truncate">
             @if ($icon)<x-shop.icon :name="$icon" class="{{ $iconOnly ? 'size-[18px]' : 'size-4' }}" />@endif
-            <span @class(['truncate', 'sr-only' => $iconOnly])>{{ $label }}@if ($summaryExpr && $showSummary)<template x-if="{{ $summaryExpr }}"><span>: <span x-text="{{ $summaryExpr }}"></span></span></template>@elseif ($summary): {{ $summary }}@endif</span>
+            <span @class(['truncate', 'sr-only md:not-sr-only' => $iconOnly])>{{ $label }}@if ($summaryExpr && $showSummary)<template x-if="{{ $summaryExpr }}"><span>: <span x-text="{{ $summaryExpr }}"></span></span></template>@elseif ($summary): {{ $summary }}@endif</span>
         </span>
         @unless ($iconOnly)
             <x-shop.icon name="chevron" class="size-3.5 shrink-0 transition" x-bind:class="open ? '-rotate-90' : 'rotate-90'" />
@@ -56,7 +56,7 @@
         x-on:click.outside="open = false"
         role="listbox"
         aria-label="{{ $title ?? $label }}"
-        class="fixed inset-x-0 bottom-0 z-50 max-h-[70dvh] overflow-y-auto rounded-t-2xl bg-base-100 px-2 pt-2 shadow-2xl md:absolute md:inset-x-auto md:bottom-auto md:top-full {{ $iconOnly ? 'md:right-0' : 'md:left-0' }} md:mt-2 md:max-h-80 md:w-64 md:rounded-2xl md:border md:border-base-300 md:pb-2 md:shadow-lg"
+        class="fixed inset-x-0 bottom-0 z-50 max-h-[70dvh] overflow-y-auto rounded-t-2xl bg-base-100 px-2 pt-2 shadow-2xl md:absolute md:inset-x-auto md:bottom-auto md:top-full md:left-0 md:mt-2 md:max-h-80 md:w-64 md:rounded-2xl md:border md:border-base-300 md:pb-2 md:shadow-lg"
         style="padding-bottom: calc(0.5rem + env(safe-area-inset-bottom))"
     >
         <p class="px-3 pb-1.5 pt-1 text-xs font-bold text-base-content/55 md:hidden">{{ $title ?? $label }}</p>
