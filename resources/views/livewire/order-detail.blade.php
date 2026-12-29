@@ -20,11 +20,11 @@
 @endphp
 
 <div @if (! in_array($order->order_status, ['completed', 'cancelled'], true)) wire:poll.15s.keep-alive @endif class="pb-28">
-    <x-shop.appbar title="Detail pesanan" :back="route('orders.index')" :smart-back="$backSmart">
+    <x-shop.appbar title="Detail pesanan" :back="route('orders.index')" :smart-back="$backSmart" max-class="lg:max-w-5xl">
         <x-shop.top-actions :wa-text="$waAskMsg" />
     </x-shop.appbar>
 
-    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
+    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3 lg:max-w-5xl lg:columns-2 lg:gap-x-4 lg:space-y-0 lg:[&>*]:mb-3 lg:[&>*]:break-inside-avoid">
         {{-- Pemberitahuan otomatis: elemen ini baru muncul saat status berubah menjadi siap --}}
         @if ($order->order_status === 'ready_for_pickup')
             <span wire:key="ready-{{ $order->id }}" x-data x-init="warungOrderReady(@js($order->order_code))" class="hidden"></span>
@@ -324,7 +324,7 @@
     </div>
 
     <div class="shop-bottombar">
-        <div class="mx-auto flex max-w-xl gap-2.5">
+        <div class="mx-auto flex max-w-xl gap-2.5 lg:max-w-xl">
             @if ($done || $cancelled)
                 <button type="button" wire:click="reorder" wire:loading.attr="disabled" class="shop-btn shop-btn-primary flex-1">
                     <x-shop.icon name="repeat" /> Pesan lagi

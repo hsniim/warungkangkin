@@ -26,12 +26,24 @@
                  supaya membuka foto ke-2 dan seterusnya langsung tepat di fotonya tanpa melintas dari foto 1. --}}
             <div x-ref="track" x-init="$el.style.transform = 'translate3d(' + (-$store.photo.index * 100) + '%,0,0)'" class="flex size-full will-change-transform">
                 <template x-for="(url, i) in $store.photo.list" x-bind:key="url">
-                    <div class="grid size-full shrink-0 place-items-center overflow-hidden" role="group" x-bind:aria-label="'Foto ' + (i + 1) + ' dari ' + $store.photo.list.length">
-                        <img x-bind:src="url" x-bind:alt="$store.photo.title" draggable="false" class="size-full select-none object-contain will-change-transform [-webkit-user-drag:none]">
+                    <div class="relative size-full shrink-0 overflow-hidden" role="group" x-bind:aria-label="'Foto ' + (i + 1) + ' dari ' + $store.photo.list.length">
+                        <img x-bind:src="url" x-bind:alt="$store.photo.title" draggable="false" class="absolute inset-0 size-full select-none object-contain will-change-transform [-webkit-user-drag:none]">
                     </div>
                 </template>
             </div>
         </div>
+
+        {{-- Panah pindah foto: hanya perangkat dengan mouse, tipis dan di tepi agar foto tetap bersih --}}
+        <template x-if="$store.photo.list.length > 1">
+            <div class="pointer-events-none absolute inset-0 z-10 hidden items-center justify-between px-4 [@media(hover:hover)]:flex">
+                <button type="button" x-on:click="step(-1)" x-show="$store.photo.index > 0" style="display: none;" class="pointer-events-auto grid size-12 cursor-pointer place-items-center rounded-full bg-black/30 text-white/90 transition hover:bg-black/60 hover:text-white" aria-label="Foto sebelumnya">
+                    <x-shop.icon name="chevron" class="size-6 rotate-180" />
+                </button>
+                <button type="button" x-on:click="step(1)" x-show="$store.photo.index < $store.photo.list.length - 1" style="display: none;" class="pointer-events-auto ml-auto grid size-12 cursor-pointer place-items-center rounded-full bg-black/30 text-white/90 transition hover:bg-black/60 hover:text-white" aria-label="Foto berikutnya">
+                    <x-shop.icon name="chevron" class="size-6" />
+                </button>
+            </div>
+        </template>
 
         {{-- Bilah atas: kembali, nama produk, nomor foto. Tidak menangkap sentuhan kecuali tombolnya --}}
         <header class="pointer-events-none absolute inset-x-0 top-0 z-10 flex items-center gap-1 bg-gradient-to-b from-black/70 via-black/30 to-transparent px-2 pb-8 pt-[max(0.5rem,env(safe-area-inset-top))]">

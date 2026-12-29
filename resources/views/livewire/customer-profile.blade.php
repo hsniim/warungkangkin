@@ -1,9 +1,9 @@
 <div x-data="{ show: false }">
-    <x-shop.appbar title="Profil saya" :back="route('customer.account')">
+    <x-shop.appbar title="Profil saya" :back="route('customer.account')" max-class="lg:max-w-4xl">
         <x-shop.top-actions />
     </x-shop.appbar>
 
-    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3">
+    <div class="mx-auto max-w-xl space-y-2 sm:space-y-3 sm:pt-3 lg:max-w-4xl lg:columns-2 lg:gap-x-4 lg:space-y-0 lg:[&>*]:mb-3 lg:[&>*]:break-inside-avoid">
         <section class="shop-block flex items-center gap-3">
             <span class="grid size-14 shrink-0 place-items-center rounded-full bg-accent text-xl font-extrabold text-white">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
             <div class="min-w-0">

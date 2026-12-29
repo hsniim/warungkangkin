@@ -34,6 +34,9 @@
         Koneksi internet terputus. Tunggu sinyal kembali sebelum melanjutkan transaksi.
     </div>
 
+    {{-- Header desktop (md ke atas); ponsel memakai bar halaman dan navigasi bawah --}}
+    <x-shop.desktop-header :page="$page" :is-admin="$isAdmin" :order-badge="$orderBadge" />
+
     {{-- Konten Utama --}}
     <main class="{{ $showNav ? 'pb-24 md:pb-10' : '' }}">
         {{ $slot }}

@@ -1,7 +1,7 @@
-<div class="min-h-dvh bg-base-100">
-    <x-shop.appbar title="Masuk admin" :back="route('home')" class="!border-0" />
+<div class="min-h-dvh bg-base-100 md:bg-base-200 md:pb-16">
+    <x-shop.appbar title="Masuk admin" :back="route('home')" class="!border-0 md:hidden" />
 
-    <div class="mx-auto max-w-sm px-5 pb-10 pt-4">
+    <div class="mx-auto max-w-sm px-5 pb-10 pt-4 md:mt-12 md:max-w-md md:rounded-3xl md:border md:border-base-300 md:bg-base-100 md:px-10 md:py-10">
         <span class="grid size-14 place-items-center rounded-2xl bg-accent text-white">
             <x-shop.icon name="store" class="size-8" />
         </span>

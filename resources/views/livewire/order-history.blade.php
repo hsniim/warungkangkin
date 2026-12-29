@@ -10,14 +10,14 @@
 @endphp
 
 <div x-data="{ tab: 'semua' }">
-    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100">
-        <div class="mx-auto max-w-xl px-4">
+    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100 md:static md:border-0 md:bg-transparent">
+        <div class="mx-auto max-w-xl px-4 md:max-w-5xl md:pt-2 xl:max-w-7xl">
             <div class="flex h-14 items-center gap-2">
                 <a href="{{ route('customer.account') }}" wire:navigate class="-ml-2 grid size-11 place-items-center rounded-full active:bg-base-200" aria-label="Kembali ke akun">
                     <x-shop.icon name="back" class="size-6" />
                 </a>
-                <h1 class="flex-1 text-lg font-extrabold">Riwayat pesanan</h1>
-                <x-shop.top-actions class="-mr-2" />
+                <h1 class="flex-1 text-lg font-extrabold md:text-xl">Riwayat pesanan</h1>
+                <x-shop.top-actions class="-mr-2 md:hidden" />
             </div>
 
             @if ($orders->isNotEmpty())
@@ -37,9 +37,9 @@
         </div>
     </header>
 
-    <div class="mx-auto max-w-xl space-y-3 px-3 pt-3">
+    <div class="mx-auto max-w-xl space-y-3 px-3 pt-3 md:max-w-5xl md:px-4 lg:grid lg:grid-cols-2 lg:items-start lg:gap-3 lg:space-y-0 lg:pb-4 xl:max-w-7xl xl:grid-cols-3">
         {{-- Cari nota dengan nomor WhatsApp --}}
-        <form wire:submit="searchOrders" novalidate class="rounded-2xl bg-base-100 p-4">
+        <form wire:submit="searchOrders" novalidate class="rounded-2xl bg-base-100 p-4 lg:col-span-full">
             <label for="phone" class="shop-label">Cari pesanan dengan nomor WhatsApp</label>
             <div class="flex gap-2">
                 <input id="phone" type="tel" inputmode="tel" autocomplete="tel" wire:model="phone" placeholder="081234567890" class="shop-input min-w-0 flex-1">
@@ -51,7 +51,7 @@
         </form>
 
         @if ($needsVerification)
-            <div class="rounded-2xl bg-warning/15 p-4 text-[13px] text-warning-content">
+            <div class="rounded-2xl bg-warning/15 p-4 text-[13px] text-warning-content lg:col-span-full">
                 <p class="font-extrabold">Verifikasi nomor untuk melihat semua pesanan</p>
                 <p class="mt-1 leading-relaxed">Demi keamanan, pesanan dengan nomor ini hanya tampil penuh setelah nomor dibuktikan milik Anda.</p>
                 @if ($waGatewayAvailable)
@@ -108,7 +108,7 @@
             </a>
         @empty
             @unless ($needsVerification)
-            <div class="rounded-2xl bg-base-100 px-6 py-12 text-center">
+            <div class="rounded-2xl bg-base-100 px-6 py-12 text-center lg:col-span-full">
                 <span class="mx-auto mb-3 grid size-16 place-items-center rounded-full bg-accent/10 text-primary">
                     <x-shop.icon name="receipt" class="size-8" />
                 </span>
@@ -126,7 +126,7 @@
             @endunless
         @endforelse
 
-        <x-shop.install-app />
+        <x-shop.install-app class="lg:col-span-full" />
     </div>
 
     @if ($showVerificationModal)

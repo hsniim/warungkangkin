@@ -1,7 +1,7 @@
-<div class="min-h-dvh bg-base-100">
-    <x-shop.appbar title="Daftar" :back="route('customer.login', $redirect ? ['redirect' => $redirect] : [])" class="!border-0" />
+<div class="min-h-dvh bg-base-100 md:bg-base-200 md:pb-16">
+    <x-shop.appbar title="Daftar" :back="route('customer.login', $redirect ? ['redirect' => $redirect] : [])" class="!border-0 md:hidden" />
 
-    <div class="mx-auto max-w-sm px-5 pb-10 pt-2">
+    <div class="mx-auto max-w-sm px-5 pb-10 pt-2 md:mt-12 md:max-w-md md:rounded-3xl md:border md:border-base-300 md:bg-base-100 md:px-10 md:py-10">
         <h2 class="text-2xl font-extrabold leading-tight">Buat akun pembeli</h2>
         <p class="mt-1 text-sm text-base-content/60">Data checkout terisi otomatis di pesanan berikutnya.</p>
 
