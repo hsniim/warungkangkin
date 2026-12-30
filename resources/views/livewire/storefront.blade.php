@@ -4,7 +4,7 @@
 
 <div>
     {{-- Header: identitas warung + pencarian yang selalu terjangkau --}}
-    <header class="sticky top-0 z-30 border-b border-base-300 bg-base-100 md:hidden">
+    <header class="sticky top-0 z-[35] border-b border-base-300 bg-base-100 md:hidden">
         <div class="mx-auto max-w-5xl px-4 pb-3 pt-3">
             <div class="flex items-center gap-2">
                 <a href="{{ route('home') }}" wire:navigate class="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-white" aria-label="Beranda">
@@ -39,10 +39,11 @@
                 class="relative mt-2.5"
                 x-data="{ open: false }"
                 x-on:focusin="open = true"
-                x-on:focusout="open = false"
-                x-on:submit.prevent="const q = $refs.q.value.trim(); Livewire.navigate($el.action + (q ? '?q=' + encodeURIComponent(q) : ''))"
+                x-on:focusout="if (! $el.contains($event.relatedTarget)) open = false"
+                x-on:keydown.escape="open = false; $refs.q.blur()"
+                x-on:submit.prevent="open = false; $refs.q.blur(); const q = $refs.q.value.trim(); Livewire.navigate($el.action + (q ? '?q=' + encodeURIComponent(q) : ''))"
             >
-                <label class="flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-200 px-4 transition focus-within:border-accent focus-within:bg-base-100">
+                <label class="relative z-40 flex h-11 items-center gap-2.5 rounded-full border border-base-300 bg-base-200 px-4 transition focus-within:border-accent focus-within:bg-base-100">
                     <span class="sr-only">Cari barang</span>
                     <x-shop.icon name="search" class="size-5 text-base-content/50" />
                     <input
@@ -58,7 +59,9 @@
                 </label>
 
                 @if (count($popularSearches) > 0)
-                    <div x-show="open" x-cloak x-on:pointerdown.prevent class="absolute inset-x-0 top-full z-40 mt-2 rounded-2xl border border-base-300 bg-base-100 p-3 shadow-lg">
+                    {{-- Penutup transparan: klik di luar hanya menutup saran, tidak sampai membuka produk di belakangnya --}}
+                    <div x-show="open" x-cloak x-on:pointerdown.prevent="open = false; $refs.q.blur()" x-on:click.prevent.stop class="fixed inset-0 z-30" aria-hidden="true"></div>
+                    <div x-show="open" x-cloak x-on:mousedown.prevent class="absolute inset-x-0 top-full z-40 mt-2 rounded-2xl border border-base-300 bg-base-100 p-3 shadow-lg">
                         <p class="mb-2 text-xs font-semibold text-base-content/55">Pencarian populer</p>
                         <div class="flex flex-wrap gap-2">
                             @foreach ($popularSearches as $term)
