@@ -447,8 +447,8 @@ class ProductManager extends Component
                 $product->update(['image_path' => $coverCandidates[0][2] ?? null]);
 
                 \App\Models\AdminAuditLog::record($this->editingProductId ? 'product.updated' : 'product.created', $product, [], [
-                    'name' => $product->name,
-                    'units' => collect($this->units)->map(fn($u) => ($u['unit_name'] ?? '') . '=' . ($u['price'] ?? ''))->values()->all(),
+                'name' => $product->name,
+                'units' => collect($this->units)->map(fn($u) => ($u['unit_name'] ?? '') . '=' . ($u['price'] ?? ''))->values()->all(),
                 ]);
             });
         } catch (\Throwable $e) {
@@ -602,6 +602,26 @@ class ProductManager extends Component
         $this->deletingCategoryId = $categoryId;
     }
 
+    /** Seret & lepas: pindahkan kategori $id ke urutan $position (mulai 0). */
+    public function sortCategory(int $id, int $position): void
+    {
+        $ids = Category::orderBy('sort_order')->orderBy('id')->pluck('id')->all();
+        $from = array_search($id, $ids, true);
+
+        if ($from === false) {
+            return;
+        }
+
+        array_splice($ids, $from, 1);
+        array_splice($ids, max(0, min($position, count($ids))), 0, [$id]);
+
+        foreach ($ids as $order => $categoryId) {
+            Category::whereKey($categoryId)->where('sort_order', '!=', $order)->update(['sort_order' => $order]);
+        }
+
+        Cache::forget('active_categories');
+    }
+
     public function deleteCategory(): void
     {
         $category = Category::withCount('products')->findOrFail($this->deletingCategoryId);
@@ -690,7 +710,7 @@ class ProductManager extends Component
 
     public function render()
     {
-        $categories = Category::withCount('products')->orderBy('sort_order')->get();
+        $categories = Category::withCount('products')->orderBy('sort_order')->orderBy('id')->get();
         $lowStockCount = Product::whereColumn('stock_qty', '<=', 'min_stock_alert')->count();
 
         $products = Product::with(['category', 'units'])
