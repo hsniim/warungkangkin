@@ -31,6 +31,12 @@ class Login extends Component
         ]);
 
         $throttleKey = Str::lower(trim($this->login_id)) . '|' . request()->ip();
+        $ipKey = 'login-ip:' . request()->ip();
+
+        if (RateLimiter::tooManyAttempts($ipKey, (int) config('warung.login_max_failures_per_ip', 20))) {
+            $this->addError('login_id', 'Terlalu banyak percobaan login dari alamat ini. Coba lagi beberapa saat lagi.');
+            return;
+        }
 
         if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
             $seconds = RateLimiter::availableIn($throttleKey);
@@ -42,6 +48,7 @@ class Login extends Component
 
         if (! Auth::attempt([$field => trim($this->login_id), 'password' => $this->password], $this->remember)) {
             RateLimiter::hit($throttleKey, 60);
+            RateLimiter::hit($ipKey, 60);
             $this->addError('login_id', 'Nomor WhatsApp/Email atau password salah.');
             return;
         }
