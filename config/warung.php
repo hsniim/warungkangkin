@@ -9,6 +9,12 @@ return [
             'passphrase' => env('BACKUP_PASSPHRASE', ''),
       ],
 
+      // Aktifkan (true) bila situs diakses lewat Cloudflare Tunnel agar batas per IP memakai IP asli pengunjung
+      'cloudflare_tunnel' => (bool) env('CLOUDFLARE_TUNNEL', false),
+
+      // Batas percobaan login gagal per IP (di luar batas per akun), mencegah penebakan banyak akun dari satu alamat
+      'login_max_failures_per_ip' => (int) env('LOGIN_MAX_FAILURES_PER_IP', 20),
+
       // Batas aman pencarian pesanan tanpa login / pendaftaran
       'register_max_attempts_per_hour' => (int) env('REGISTER_MAX_PER_HOUR', 10),
 
