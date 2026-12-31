@@ -21,7 +21,7 @@
                 }
                 $startSlide = $firstSlideOfUnit[$selectedUnitId] ?? 0;
             @endphp
-            <div class="relative grid aspect-square max-h-[46svh] w-full place-items-center bg-base-200 lg:col-start-1 lg:row-span-3 lg:max-h-none lg:overflow-hidden lg:rounded-2xl">
+            <div class="relative grid aspect-square w-full place-items-center bg-base-200 lg:col-start-1 lg:row-span-3 lg:max-h-none lg:overflow-hidden lg:rounded-2xl">
                 @if ($photoTotal > 1)
                     {{-- Geser untuk melihat foto lain. Penanda muncul hanya saat digeser, lalu hilang sendiri 2 detik setelah berhenti:
                          kiri bawah = nomor foto, kanan bawah = nama varian dari foto yang sedang terlihat. --}}

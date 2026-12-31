@@ -66,7 +66,6 @@ class ProductManager extends Component
     // State Modal Kelola Kategori (tambah, ubah nama, hapus)
     public bool $showCategoryModal = false;
     public string $newCategoryName = '';
-    public string $newCategoryIcon = '📦';
     public ?int $editingCategoryId = null;
     public ?int $deletingCategoryId = null;
     public ?int $moveToCategoryId = null;
@@ -546,13 +545,11 @@ class ProductManager extends Component
         $this->resetCategoryForm();
         $this->editingCategoryId = $category->id;
         $this->newCategoryName = $category->name;
-        $this->newCategoryIcon = $category->icon ?: '📦';
     }
 
     public function resetCategoryForm(): void
     {
         $this->reset(['newCategoryName', 'editingCategoryId', 'deletingCategoryId', 'moveToCategoryId']);
-        $this->newCategoryIcon = '📦';
         $this->resetErrorBag();
     }
 
@@ -562,12 +559,10 @@ class ProductManager extends Component
 
         $this->validate([
             'newCategoryName' => ['required', 'string', 'min:2', 'max:100', Rule::unique('categories', 'name')->ignore($this->editingCategoryId)],
-            'newCategoryIcon' => ['required', 'string', 'max:10'],
         ], [
             'newCategoryName.required' => 'Nama kategori wajib diisi.',
             'newCategoryName.min' => 'Nama kategori minimal 2 huruf.',
             'newCategoryName.unique' => 'Nama kategori ini sudah dipakai.',
-            'newCategoryIcon.required' => 'Isi satu emoji sebagai ikon.',
         ]);
 
         if ($this->editingCategoryId) {
@@ -575,7 +570,6 @@ class ProductManager extends Component
             $category = Category::findOrFail($this->editingCategoryId);
             $category->update([
                 'name' => $this->newCategoryName,
-                'icon' => trim($this->newCategoryIcon),
             ]);
             $message = "Kategori {$category->name} diperbarui.";
         } else {
@@ -587,7 +581,6 @@ class ProductManager extends Component
             $category = Category::create([
                 'name' => $this->newCategoryName,
                 'slug' => $slug,
-                'icon' => trim($this->newCategoryIcon),
                 'sort_order' => (Category::max('sort_order') ?? 0) + 1,
                 'is_active' => true,
             ]);
