@@ -20,7 +20,7 @@
         @php
             $catOptions = collect([['label' => 'Semua kategori', 'click' => "\$wire.\$set('categoryFilter', '')", 'active' => $categoryFilter === '', 'default' => true]])
                 ->concat($categories->map(fn ($cat) => [
-                    'label' => trim($cat->icon . ' ' . $cat->name),
+                    'label' => $cat->name,
                     'click' => "\$wire.\$set('categoryFilter', '" . $cat->id . "')",
                     'active' => (string) $categoryFilter === (string) $cat->id,
                 ]));
@@ -46,7 +46,7 @@
                         @if ($product->image_path)
                             <button type="button" data-zoom data-zoom-title="{{ $product->name }}" class="size-full cursor-zoom-in" aria-label="Perbesar foto {{ $product->name }}"><img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}"></button>
                         @else
-                            <span class="text-3xl">{{ $product->category->icon ?? '📦' }}</span>
+                            <svg class="size-8 text-base-content/30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L6 21"/></svg>
                         @endif
                     </div>
 
@@ -111,7 +111,7 @@
                                             @if ($product->image_path)
                                                 <button type="button" data-zoom data-zoom-title="{{ $product->name }}" class="size-full cursor-zoom-in" aria-label="Perbesar foto {{ $product->name }}"><img src="{{ asset('storage/' . $product->image_path) }}" alt="" loading="lazy" class="size-full object-cover {{ $product->is_active ? '' : 'grayscale' }}"></button>
                                             @else
-                                                <span class="text-2xl">{{ $product->category->icon ?? '📦' }}</span>
+                                                <svg class="size-6 text-base-content/30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-4.5-4.5L6 21"/></svg>
                                             @endif
                                         </div>
                                         <div class="min-w-0">
@@ -208,7 +208,7 @@
                                 :value="$category_id"
                                 title="Pilih kategori"
                                 placeholder="Pilih kategori"
-                                :options="$categories->map(fn ($cat) => ['value' => $cat->id, 'label' => trim($cat->icon . ' ' . $cat->name)])->values()"
+                                :options="$categories->map(fn ($cat) => ['value' => $cat->id, 'label' => $cat->name])->values()"
                             />
                         </div>
 
@@ -655,18 +655,11 @@
         <x-admin.modal title="Kelola kategori" subtitle="Tambah, ubah nama, atau hapus" close="$set('showCategoryModal', false)">
             <form id="category-form" wire:submit="saveCategory" novalidate class="rounded-2xl bg-base-200 p-3">
                 <p class="mb-2.5 text-[13px] font-extrabold">{{ $editingCategoryId ? 'Ubah kategori' : 'Tambah kategori' }}</p>
-                <div class="grid grid-cols-4 gap-2.5">
-                    <div>
-                        <label for="catIcon" class="shop-label">Ikon</label>
-                        <input id="catIcon" type="text" wire:model="newCategoryIcon" class="shop-input text-center">
-                    </div>
-                    <div class="col-span-3">
-                        <label for="catName" class="shop-label">Nama kategori</label>
-                        <input id="catName" type="text" wire:model="newCategoryName" placeholder="Misal: Bumbu dapur" class="shop-input">
-                    </div>
+                <div>
+                    <label for="catName" class="shop-label">Nama kategori</label>
+                    <input id="catName" type="text" wire:model="newCategoryName" placeholder="Misal: Bumbu dapur" class="shop-input">
                 </div>
                 @error('newCategoryName') <p class="shop-error" data-error>{{ $message }}</p> @enderror
-                @error('newCategoryIcon') <p class="shop-error" data-error>{{ $message }}</p> @enderror
 
                 <div class="mt-3 flex gap-2">
                     @if ($editingCategoryId)
@@ -682,7 +675,6 @@
                 @forelse ($categories as $cat)
                     <li wire:key="manage-cat-{{ $cat->id }}" class="py-2.5">
                         <div class="flex items-center gap-3">
-                            <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-base-200 text-xl">{{ $cat->icon }}</span>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate text-[13px] font-bold">{{ $cat->name }}</p>
                                 <p class="text-xs text-base-content/55">{{ $cat->products_count }} produk</p>
@@ -710,7 +702,7 @@
                                         :value="$moveToCategoryId"
                                         title="Kategori tujuan"
                                         placeholder="Pilih kategori tujuan"
-                                        :options="$categories->where('id', '!=', $cat->id)->map(fn ($target) => ['value' => $target->id, 'label' => trim($target->icon . ' ' . $target->name)])->values()"
+                                        :options="$categories->where('id', '!=', $cat->id)->map(fn ($target) => ['value' => $target->id, 'label' => $target->name])->values()"
                                     />
                                     @error('moveToCategoryId') <p class="shop-error" data-error>{{ $message }}</p> @enderror
                                 @endif
