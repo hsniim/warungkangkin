@@ -671,10 +671,14 @@
                 </div>
             </form>
 
-            <ul class="mt-3 divide-y divide-base-300">
+            <p class="mt-3 text-xs text-base-content/55">Tahan dan geser <x-shop.icon name="grip" class="inline size-3.5 align-text-bottom" /> untuk mengatur urutan. Urutan ini dipakai juga di toko.</p>
+            <ul wire:sort="sortCategory" class="mt-1 divide-y divide-base-300">
                 @forelse ($categories as $cat)
-                    <li wire:key="manage-cat-{{ $cat->id }}" class="py-2.5">
+                    <li wire:key="manage-cat-{{ $cat->id }}" wire:sort:item="{{ $cat->id }}" class="bg-base-100 py-2.5">
                         <div class="flex items-center gap-3">
+                            <button type="button" wire:sort:handle class="shop-iconbtn -ml-2 cursor-grab touch-none text-base-content/45 active:cursor-grabbing" aria-label="Geser untuk mengurutkan {{ $cat->name }}" title="Geser">
+                                <x-shop.icon name="grip" class="size-4" />
+                            </button>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate text-[13px] font-bold">{{ $cat->name }}</p>
                                 <p class="text-xs text-base-content/55">{{ $cat->products_count }} produk</p>
